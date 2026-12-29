@@ -69,7 +69,7 @@ build/release/tests/wpo_tests_artefacts/Release/wpo_tests photo.jpg
 
 ## Converting the models
 
-The app downloads models that are already converted, so you only need this to make your own copies. [`scripts/convert_models.py`](scripts/convert_models.py) downloads Google's hand, body and face models, converts them to ONNX and checks every result against the original. It needs Python, which building the app does not:
+The build downloads converted models from [mediapipe-onnx-models](https://github.com/tommymitch/mediapipe-onnx-models), so you only need this to update them or add more. [`scripts/convert_models.py`](scripts/convert_models.py) downloads Google's hand, body and face models, converts them to ONNX and checks every result against the original. It needs Python, which building the app does not:
 
 ```sh
 python3 -m venv venv

@@ -9,7 +9,7 @@
 
 ## Models
 
-The models are by Google, converted from TensorFlow Lite to ONNX. Checked on 29 December 2026:
+The models are by Google, converted from TensorFlow Lite to ONNX and downloaded from [mediapipe-onnx-models](https://github.com/tommymitch/mediapipe-onnx-models). Checked on 29 December 2026:
 
 | Models | Licence | Source |
 |---|---|---|
@@ -22,6 +22,6 @@ The model cards also describe the intended uses. The models are not meant for li
 
 Files adapted from the workshop say so at the top, with what was changed.
 
-The static ONNX Runtime library is built by the [anira project](https://github.com/anira-project/backends), and the ONNX models are downloaded from its workshop. Neither the anira library nor any of its other dependencies is used.
+The static ONNX Runtime library is built by the [anira project](https://github.com/anira-project/backends). Neither the anira library nor any of its other dependencies is used.
 
 An app that includes this code must ship the licence texts of the components it contains.
