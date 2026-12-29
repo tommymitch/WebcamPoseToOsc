@@ -1,0 +1,6 @@
+# For convert_models.py only: building the app does not need Python.
+tensorflow==2.22.1
+tf2onnx==1.18.0
+onnxruntime==1.32.0
+certifi==2026.11.20
+numpy==2.4.6
