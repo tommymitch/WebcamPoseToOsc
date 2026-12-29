@@ -12,6 +12,7 @@ struct Points
 {
     std::vector<juce::Point<float>> positions;
     std::vector<float> nearness;  // 0 (far) to 1 (near)
+    float size = 0.0f;            // of the whole, on screen
 };
 
 /** Depth is measured against the size of what is tracked, so that it looks the same at
@@ -32,6 +33,7 @@ Points makePoints (std::span<const wpo::Landmark> landmarks, juce::Rectangle<int
     // z is on the same scale as x.
     const float size = juce::jmax ((high.x - low.x) * width, (high.y - low.y) * height, (high.z - low.z) * width, 1.0f);
     Points points;
+    points.size = size * std::sqrt (std::abs (toView.getDeterminant()));
 
     for (const auto& p : landmarks)
     {
@@ -59,9 +61,11 @@ void drawLines (juce::Graphics& g, juce::Colour colour, const int (&lines)[numLi
     }
 }
 
-/** Nearer landmarks are larger and more solid, and drawn over farther ones. */
+/** Nearer landmarks are larger and more solid, and drawn over farther ones. All of them
+    shrink if the whole is small on screen, so that they don't cover each other. */
 void drawDots (juce::Graphics& g, const Points& points, float smallest, float largest, std::span<const float> opacity = {})
 {
+    const float scale = juce::jmin (1.0f, points.size / 200.0f);
     std::vector<size_t> order (points.positions.size());
     std::iota (order.begin(), order.end(), (size_t) 0);
     std::sort (order.begin(), order.end(), [&points] (size_t a, size_t b) { return points.nearness[a] < points.nearness[b]; });
@@ -69,7 +73,7 @@ void drawDots (juce::Graphics& g, const Points& points, float smallest, float la
     for (const auto i : order)
     {
         const float amount = points.nearness[i];
-        const float diameter = juce::jmap (amount, smallest, largest);
+        const float diameter = juce::jmax (1.0f, scale * juce::jmap (amount, smallest, largest));
         g.setColour (juce::Colours::white.withAlpha (juce::jmap (amount, 0.2f, 1.0f) * (opacity.empty() ? 1.0f : opacity[i])));
         g.fillEllipse (juce::Rectangle<float> (diameter, diameter).withCentre (points.positions[i]));
     }
