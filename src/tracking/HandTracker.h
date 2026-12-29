@@ -1,7 +1,6 @@
 #pragma once
 
-#include "Geometry.h"
-#include "OnnxModel.h"
+#include "RegionDetector.h"
 #include "Tracker.h"
 
 #include <atomic>
@@ -26,6 +25,7 @@ public:
     /** Throws if a model cannot be loaded. */
     explicit HandTracker (const Models& models);
 
+    TrackingKind getKind() const override { return TrackingKind::hands; }
     void process (const Frame& frame, TrackingResult& result) override;
     void reset() override;
 
@@ -33,30 +33,18 @@ public:
     void setNumHands (int newNumHands) { numHands = std::clamp (newNumHands, 1, maxHands); }
 
 private:
-    /** A rotated square in frame pixels, turned so the hand points up inside it. */
-    struct Region
-    {
-        Vec2 centre;
-        float size = 0.0f;
-        float rotation = 0.0f;
-
-        Rect bounds() const { return { centre.x - size * 0.5f, centre.y - size * 0.5f, size, size }; }
-    };
-
     using Slots = std::array<std::optional<Region>, maxHands>;
 
-    static std::vector<Vec2> makeAnchors();
     static Region regionAround (const std::array<Landmark, numHandLandmarks>& pixels);
 
     void detect (const Frame& frame, int limit);
-    std::vector<Region> decodePalms (float side, Vec2 padding, int limit) const;
     std::optional<TrackedHand> trackHand (const Frame& frame, Region& region);
     void recogniseGesture (const std::array<Landmark, numHandLandmarks>& pixels, float cropRotation,
                            float handedness, TrackedHand& hand);
     void removeDuplicates (std::vector<TrackedHand>& hands);
 
-    OnnxModel palmDetector, landmarkModel, gestureEmbedder, gestureClassifier;
-    const std::vector<Vec2> anchors;
+    RegionDetector palmDetector;
+    OnnxModel landmarkModel, gestureEmbedder, gestureClassifier;
 
     std::atomic<int> numHands { 2 };
     Slots slots;  // where each tracked hand is expected in the next frame

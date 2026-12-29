@@ -17,7 +17,7 @@ public:
     enum class Format
     {
         standard,      // /hand/left/..., /hand/right/...
-        mediapipe2osc  // /left and /right, as the original mediapipe2osc sent them
+        mediapipe2osc  // /left and /right, as the original mediapipe2osc sent hands
     };
 
     /** Returns false if the socket could not be opened. */

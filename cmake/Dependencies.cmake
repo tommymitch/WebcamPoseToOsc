@@ -63,7 +63,7 @@ endif()
 
 # --- Models -----------------------------------------------------------------
 # One fixed commit of https://github.com/tommymitch/mediapipe-onnx-models
-set(WPO_MODELS_URL "https://raw.githubusercontent.com/tommymitch/mediapipe-onnx-models/f04e791a73865847633e6ac7094f3e910eedef9f")
+set(WPO_MODELS_URL "https://raw.githubusercontent.com/tommymitch/mediapipe-onnx-models/57dac661e5ad2932540dedc3707b9418533275c1")
 set(WPO_MODELS_DIR "${CMAKE_BINARY_DIR}/models" CACHE PATH "Where the ONNX models are kept")
 
 function(wpo_fetch_model name sha256)
@@ -89,3 +89,8 @@ wpo_fetch_model(hand_detector.onnx             43a4b5c073fa8c4be7545070d45e68af5
 wpo_fetch_model(hand_landmarks_detector.onnx   bb89672bff70f50d27e88a082dd6374561203282364df8829aab659877de12eb)
 wpo_fetch_model(gesture_embedder.onnx          4ac1c3c8929aaac11a8773b5625ec8d5f4f634d6105c6d6a29c32d3518de07be)
 wpo_fetch_model(canned_gesture_classifier.onnx 5afe753623ddc8a66262116b2f438e70b7b7619847a181b1cd7118b6fbdc8b80)
+wpo_fetch_model(pose_detector.onnx             b9f5566d2ebc0a32b958639186dbe17b06813425b70e3539a6d5de41e986849e)
+wpo_fetch_model(pose_landmarks_detector.onnx   9caff189058bee660d2970f89c70ab95d0edaa7a30ed53af8809661272664966)
+wpo_fetch_model(face_detector.onnx             0f6cb034d98a3349e316cadb29d26e04699f5808b361417c40ddcde0fa655788)
+wpo_fetch_model(face_landmarks_detector.onnx   2ca9b7453e4dd7ff3db0e282096e273f1a0ae9233a2b380607a19fd79a9d6c28)
+wpo_fetch_model(face_blendshapes.onnx          91b36de2c5ef7494b43dacee38e84da33784eb7f3575b0739e65d44a3fe327a7)

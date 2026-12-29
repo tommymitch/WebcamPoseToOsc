@@ -3,7 +3,7 @@
 #include "CameraView.h"
 #include "camera/CameraInput.h"
 #include "osc/OscOutput.h"
-#include "tracking/HandTracker.h"
+#include "models/BundledTrackers.h"
 #include "tracking/TrackingWorker.h"
 
 #include <juce_gui_extra/juce_gui_extra.h>
@@ -19,7 +19,21 @@ public:
     void resized() override;
 
 private:
-    void startTracking();
+    /** One of the trackers that can be switched on and off. */
+    struct TrackerSlot
+    {
+        wpo::TrackingKind kind;
+        const char* name;  // on the button, and in the settings
+        juce::ToggleButton button {};
+        std::unique_ptr<wpo::TrackingWorker> worker {};  // null when off
+        std::atomic<int> framesTracked { 0 };
+        std::atomic<double> processingMs { 0.0 };
+    };
+
+    std::unique_ptr<wpo::Tracker> makeTracker (wpo::TrackingKind);
+    void updateTracker (TrackerSlot&);
+    void setSmoothing();
+    void showError (const juce::String& error);
     void startCamera();
     void connectOsc();
     void fillCameraList();
@@ -27,7 +41,7 @@ private:
 
     juce::PropertiesFile& settings;
 
-    juce::Label cameraLabel { {}, "Camera" }, handsLabel { {}, "Hands" }, smoothingLabel { {}, "Smoothing" };
+    juce::Label cameraLabel { {}, "Camera" }, handsLabel { {}, "Max hands" }, smoothingLabel { {}, "Smoothing" };
     juce::Label hostLabel { {}, "Send to" }, portLabel { {}, "Port" }, formatLabel { {}, "Format" };
     juce::ComboBox cameraBox, handsBox, formatBox;
     juce::Slider smoothingSlider { juce::Slider::LinearHorizontal, juce::Slider::NoTextBox };
@@ -38,15 +52,16 @@ private:
 
     std::vector<wpo::CameraInput::Device> cameras;
     juce::String oscStatus;
-    std::atomic<int> framesTracked { 0 };
-    std::atomic<double> processingMs { 0.0 };
     std::atomic<bool> sendFailed { false };
 
-    // The camera feeds the worker, which feeds the OSC output and the view, so
+    // The camera feeds the workers, which feed the OSC output and the view, so
     // they must be destroyed in the opposite order.
     wpo::OscOutput osc;
     wpo::HandTracker* handTracker = nullptr;  // owned by the worker
-    std::unique_ptr<wpo::TrackingWorker> worker;
+    juce::CriticalSection workerLock;         // guards which workers exist
+    std::array<TrackerSlot, 3> trackers { { { wpo::TrackingKind::hands, "Hands" },
+                                            { wpo::TrackingKind::body, "Body" },
+                                            { wpo::TrackingKind::face, "Face" } } };
     std::unique_ptr<wpo::CameraInput> camera;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (MainComponent)

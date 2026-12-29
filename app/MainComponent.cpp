@@ -1,15 +1,5 @@
 #include "MainComponent.h"
 
-#include <WpoModels.h>
-
-namespace
-{
-std::span<const std::byte> bytes (const char* data, int size)
-{
-    return std::as_bytes (std::span (data, static_cast<size_t> (size)));
-}
-}  // namespace
-
 MainComponent::MainComponent (juce::PropertiesFile& settingsToUse)
     : settings (settingsToUse)
 {
@@ -49,9 +39,7 @@ MainComponent::MainComponent (juce::PropertiesFile& settingsToUse)
     smoothingSlider.onValueChange = [this]
     {
         settings.setValue ("smoothing", smoothingSlider.getValue());
-
-        if (worker != nullptr)
-            worker->getSmoother().setAmount ((float) smoothingSlider.getValue());
+        setSmoothing();
     };
 
     mirrorButton.setTooltip ("Flips the picture and the x values sent, like a mirror");
@@ -87,58 +75,128 @@ MainComponent::MainComponent (juce::PropertiesFile& settingsToUse)
 
     setSize (900, 640);
     cameraView.setMessage ("Starting the camera...");
-    startTracking();
+
+    for (auto& slot : trackers)
+    {
+        slot.button.setButtonText (slot.name);
+        slot.button.setToggleState (settings.getBoolValue (juce::String ("track") + slot.name, slot.kind == wpo::TrackingKind::hands),
+                                    juce::dontSendNotification);
+        slot.button.onClick = [this, &slot]
+        {
+            settings.setValue (juce::String ("track") + slot.name, slot.button.getToggleState());
+            updateTracker (slot);
+        };
+        addAndMakeVisible (slot.button);
+        updateTracker (slot);
+    }
+
+    camera = std::make_unique<wpo::CameraInput> (
+        [this] (const wpo::Frame& frame)
+        {
+            const juce::ScopedLock scopedLock (workerLock);
+            bool isTracking = false;
+
+            for (auto& slot : trackers)
+            {
+                if (slot.worker != nullptr)
+                {
+                    slot.worker->submit (frame);
+                    isTracking = true;
+                }
+            }
+
+            if (! isTracking)
+                cameraView.show (wpo::CameraInput::getImage (frame), frame.timeSeconds);
+        },
+        [safeThis = SafePointer (this)] (const juce::String& error)
+        {
+            if (safeThis != nullptr)
+                safeThis->showError (error);
+        });
+    startCamera();
     startTimer (1000);
 }
 
 MainComponent::~MainComponent() = default;
 
-void MainComponent::startTracking()
+std::unique_ptr<wpo::Tracker> MainComponent::makeTracker (wpo::TrackingKind kind)
 {
-    const wpo::HandTracker::Models models {
-        .palmDetector = bytes (WpoModels::hand_detector_onnx, WpoModels::hand_detector_onnxSize),
-        .landmarks = bytes (WpoModels::hand_landmarks_detector_onnx, WpoModels::hand_landmarks_detector_onnxSize),
-        .gestureEmbedder = bytes (WpoModels::gesture_embedder_onnx, WpoModels::gesture_embedder_onnxSize),
-        .gestureClassifier = bytes (WpoModels::canned_gesture_classifier_onnx, WpoModels::canned_gesture_classifier_onnxSize)
-    };
+    if (kind == wpo::TrackingKind::body)
+        return wpo::makeBodyTracker();
 
-    const auto showError = [safeThis = SafePointer (this)] (const juce::String& error)
-    {
-        if (safeThis != nullptr)
-            safeThis->cameraView.setMessage (error);
-    };
+    if (kind == wpo::TrackingKind::face)
+        return wpo::makeFaceTracker();
 
-    try
-    {
-        auto tracker = std::make_unique<wpo::HandTracker> (models);
-        tracker->setNumHands (handsBox.getSelectedId());
-        handTracker = tracker.get();
+    auto tracker = wpo::makeHandTracker();
+    tracker->setNumHands (handsBox.getSelectedId());
+    handTracker = tracker.get();
+    return tracker;
+}
 
-        worker = std::make_unique<wpo::TrackingWorker> (
-            std::move (tracker),
-            [this] (const wpo::Frame& frame, const wpo::TrackingResult& result)
-            {
-                if (! osc.send (result))
-                    sendFailed = true;
-
-                ++framesTracked;
-                processingMs = result.processingMs;
-                cameraView.show (wpo::CameraInput::getImage (frame), result);
-            },
-            [showError] (const std::string& error)
-            {
-                juce::MessageManager::callAsync ([showError, error] { showError ("Tracking stopped: " + error); });
-            });
-        worker->getSmoother().setAmount ((float) smoothingSlider.getValue());
-    }
-    catch (const std::exception& e)
-    {
-        showError (juce::String ("Could not load the tracking models: ") + e.what());
+/** Starts or stops a tracker to match its button. */
+void MainComponent::updateTracker (TrackerSlot& slot)
+{
+    if (slot.button.getToggleState() == (slot.worker != nullptr))
         return;
+
+    std::unique_ptr<wpo::TrackingWorker> worker;
+
+    if (slot.button.getToggleState())
+    {
+        try
+        {
+            worker = std::make_unique<wpo::TrackingWorker> (
+                makeTracker (slot.kind),
+                [this, &slot] (const wpo::Frame& frame, const wpo::TrackingResult& result)
+                {
+                    if (! osc.send (result))
+                        sendFailed = true;
+
+                    ++slot.framesTracked;
+                    slot.processingMs = result.processingMs;
+                    cameraView.show (wpo::CameraInput::getImage (frame), frame.timeSeconds, result);
+                },
+                [safeThis = SafePointer (this)] (const std::string& error)
+                {
+                    juce::MessageManager::callAsync ([safeThis, error]
+                    {
+                        if (safeThis != nullptr)
+                            safeThis->showError ("Tracking stopped: " + error);
+                    });
+                });
+        }
+        catch (const std::exception& e)
+        {
+            slot.button.setToggleState (false, juce::dontSendNotification);
+            showError (juce::String ("Could not load the tracking models: ") + e.what());
+            return;
+        }
+    }
+    else if (slot.kind == wpo::TrackingKind::hands)
+    {
+        handTracker = nullptr;
     }
 
-    camera = std::make_unique<wpo::CameraInput> ([this] (const wpo::Frame& frame) { worker->submit (frame); }, showError);
-    startCamera();
+    {
+        const juce::ScopedLock scopedLock (workerLock);
+        std::swap (slot.worker, worker);
+    }
+
+    worker.reset();  // waits for its last frame, so not while holding the lock
+    cameraView.clear (slot.kind);
+    setSmoothing();
+}
+
+void MainComponent::setSmoothing()
+{
+    for (auto& slot : trackers)
+        if (slot.worker != nullptr)
+            slot.worker->getSmoother().setAmount ((float) smoothingSlider.getValue());
+}
+
+void MainComponent::showError (const juce::String& error)
+{
+    cameraView.setMessage (error);
 }
 
 void MainComponent::startCamera()
@@ -179,12 +237,19 @@ void MainComponent::connectOsc()
 
 void MainComponent::timerCallback()
 {
-    const int fps = framesTracked.exchange (0);
+    juce::String status;
+
+    for (auto& slot : trackers)
+    {
+        const int fps = slot.framesTracked.exchange (0);
+
+        if (slot.worker != nullptr)
+            status << slot.name << ": " << fps << " fps, " << juce::String (slot.processingMs.load(), 1) << " ms  |  ";
+    }
+
     const bool failed = sendFailed.exchange (false);
 
-    statusLabel.setText (juce::String (fps) + " fps, " + juce::String (processingMs.load(), 1) + " ms per frame  |  " + oscStatus
-                             + (failed ? " (sending failed)" : ""),
-                         juce::dontSendNotification);
+    statusLabel.setText (status + oscStatus + (failed ? " (sending failed)" : ""), juce::dontSendNotification);
 }
 
 void MainComponent::paint (juce::Graphics& g)
@@ -196,23 +261,29 @@ void MainComponent::resized()
 {
     auto area = getLocalBounds().reduced (8);
 
-    auto top = area.removeFromTop (26);
-    cameraLabel.setBounds (top.removeFromLeft (70));
-    cameraBox.setBounds (top.removeFromLeft (230));
-    handsLabel.setBounds (top.removeFromLeft (70));
-    handsBox.setBounds (top.removeFromLeft (60));
-    smoothingLabel.setBounds (top.removeFromLeft (95));
-    smoothingSlider.setBounds (top.removeFromLeft (150));
-    mirrorButton.setBounds (top.removeFromLeft (100).withTrimmedLeft (10));
+    auto row = area.removeFromTop (26);
+    cameraLabel.setBounds (row.removeFromLeft (70));
+    cameraBox.setBounds (row.removeFromLeft (230));
+    row.removeFromLeft (12);
+
+    for (auto& slot : trackers)
+        slot.button.setBounds (row.removeFromLeft (74));
+
+    handsLabel.setBounds (row.removeFromLeft (90));
+    handsBox.setBounds (row.removeFromLeft (60));
+    row.removeFromLeft (12);
+    mirrorButton.setBounds (row.removeFromLeft (90));
 
     area.removeFromTop (6);
-    auto second = area.removeFromTop (26);
-    hostLabel.setBounds (second.removeFromLeft (70));
-    hostEditor.setBounds (second.removeFromLeft (230));
-    portLabel.setBounds (second.removeFromLeft (70));
-    portEditor.setBounds (second.removeFromLeft (60));
-    formatLabel.setBounds (second.removeFromLeft (95));
-    formatBox.setBounds (second.removeFromLeft (150));
+    row = area.removeFromTop (26);
+    hostLabel.setBounds (row.removeFromLeft (70));
+    hostEditor.setBounds (row.removeFromLeft (140));
+    portLabel.setBounds (row.removeFromLeft (50));
+    portEditor.setBounds (row.removeFromLeft (60));
+    formatLabel.setBounds (row.removeFromLeft (70));
+    formatBox.setBounds (row.removeFromLeft (150));
+    smoothingLabel.setBounds (row.removeFromLeft (95));
+    smoothingSlider.setBounds (row.removeFromLeft (150));
 
     statusLabel.setBounds (area.removeFromBottom (24));
     area.removeFromTop (8);

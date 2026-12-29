@@ -1,40 +1,78 @@
 #include "CameraView.h"
+#include "Skeletons.h"
 
 #include <algorithm>
 #include <numeric>
+#include <span>
 
 namespace
 {
-// Pairs of landmarks joined by a bone, from MediaPipe's hand model.
-constexpr int bones[][2] { { 0, 1 }, { 1, 2 }, { 2, 3 }, { 3, 4 },
-                           { 0, 5 }, { 5, 6 }, { 6, 7 }, { 7, 8 },
-                           { 5, 9 }, { 9, 10 }, { 10, 11 }, { 11, 12 },
-                           { 9, 13 }, { 13, 14 }, { 14, 15 }, { 15, 16 },
-                           { 13, 17 }, { 17, 18 }, { 18, 19 }, { 19, 20 }, { 0, 17 } };
-/** How near each landmark is to the camera, from 0 (far) to 1 (near), with the wrist
-    at 0.3, as the rest of the hand is usually nearer. Measured against the size of the hand, so that it looks the same at any
-    distance from the camera. */
-std::array<float, wpo::numHandLandmarks> getNearness (const wpo::TrackedHand& hand, juce::Rectangle<float> imageSize)
+/** Landmarks ready to draw. */
+struct Points
 {
-    auto low = hand.landmarks[0], high = low;
+    std::vector<juce::Point<float>> positions;
+    std::vector<float> nearness;  // 0 (far) to 1 (near)
+};
 
-    for (const auto& p : hand.landmarks)
+/** Depth is measured against the size of what is tracked, so that it looks the same at
+    any distance from the camera. `neutral` is the nearness of the reference point: the
+    wrist, the hips or the middle of the head. */
+Points makePoints (std::span<const wpo::Landmark> landmarks, juce::Rectangle<int> imageSize,
+                   const juce::AffineTransform& toView, float neutral)
+{
+    const auto width = (float) imageSize.getWidth(), height = (float) imageSize.getHeight();
+    auto low = landmarks[0], high = low;
+
+    for (const auto& p : landmarks)
     {
         low = { juce::jmin (low.x, p.x), juce::jmin (low.y, p.y), juce::jmin (low.z, p.z) };
         high = { juce::jmax (high.x, p.x), juce::jmax (high.y, p.y), juce::jmax (high.z, p.z) };
     }
 
     // z is on the same scale as x.
-    const float size = juce::jmax ((high.x - low.x) * imageSize.getWidth(),
-                                   (high.y - low.y) * imageSize.getHeight(),
-                                   (high.z - low.z) * imageSize.getWidth(),
-                                   1.0f);
-    std::array<float, wpo::numHandLandmarks> nearness;
+    const float size = juce::jmax ((high.x - low.x) * width, (high.y - low.y) * height, (high.z - low.z) * width, 1.0f);
+    Points points;
 
-    for (size_t i = 0; i < nearness.size(); ++i)
-        nearness[i] = juce::jlimit (0.0f, 1.0f, 0.3f - 1.7f * (hand.landmarks[i].z - hand.landmarks[0].z) * imageSize.getWidth() / size);
+    for (const auto& p : landmarks)
+    {
+        points.positions.push_back (juce::Point<float> (p.x * width, p.y * height).transformedBy (toView));
+        points.nearness.push_back (juce::jlimit (0.0f, 1.0f, neutral - 1.7f * p.z * width / size));
+    }
 
-    return nearness;
+    return points;
+}
+
+template <size_t numLines>
+void drawLines (juce::Graphics& g, juce::Colour colour, const int (&lines)[numLines][2], const Points& points, float thickness,
+                std::span<const float> opacity = {})
+{
+    g.setColour (colour);
+
+    for (const auto& line : lines)
+    {
+        const auto a = (size_t) line[0], b = (size_t) line[1];
+
+        if (! opacity.empty())
+            g.setColour (colour.withMultipliedAlpha (juce::jmin (opacity[a], opacity[b])));
+
+        g.drawLine ({ points.positions[a], points.positions[b] }, thickness);
+    }
+}
+
+/** Nearer landmarks are larger and more solid, and drawn over farther ones. */
+void drawDots (juce::Graphics& g, const Points& points, float smallest, float largest, std::span<const float> opacity = {})
+{
+    std::vector<size_t> order (points.positions.size());
+    std::iota (order.begin(), order.end(), (size_t) 0);
+    std::sort (order.begin(), order.end(), [&points] (size_t a, size_t b) { return points.nearness[a] < points.nearness[b]; });
+
+    for (const auto i : order)
+    {
+        const float amount = points.nearness[i];
+        const float diameter = juce::jmap (amount, smallest, largest);
+        g.setColour (juce::Colours::white.withAlpha (juce::jmap (amount, 0.2f, 1.0f) * (opacity.empty() ? 1.0f : opacity[i])));
+        g.fillEllipse (juce::Rectangle<float> (diameter, diameter).withCentre (points.positions[i]));
+    }
 }
 }  // namespace
 
@@ -48,24 +86,58 @@ CameraView::~CameraView()
     cancelPendingUpdate();
 }
 
-void CameraView::show (const juce::Image& newImage, const wpo::TrackingResult& newResult)
+void CameraView::setImage (const juce::Image& image, double timeSeconds)
+{
+    // The trackers run at their own speeds, so an older frame can arrive after a newer one.
+    if (timeSeconds >= pending.timeSeconds)
+    {
+        pending.image = image;
+        pending.timeSeconds = timeSeconds;
+    }
+}
+
+void CameraView::show (const juce::Image& image, double timeSeconds, const wpo::TrackingResult& result)
 {
     {
         const juce::ScopedLock scopedLock (lock);
-        pendingImage = newImage;
-        pendingResult = newResult;
+        setImage (image, timeSeconds);
+
+        switch (result.kind)
+        {
+            case wpo::TrackingKind::hands: pending.hands = result.hands; break;
+            case wpo::TrackingKind::body:  pending.body = result.body; break;
+            case wpo::TrackingKind::face:  pending.face = result.face; break;
+        }
     }
     triggerAsyncUpdate();
+}
+
+void CameraView::show (const juce::Image& image, double timeSeconds)
+{
+    {
+        const juce::ScopedLock scopedLock (lock);
+        setImage (image, timeSeconds);
+    }
+    triggerAsyncUpdate();
+}
+
+void CameraView::clear (wpo::TrackingKind kind)
+{
+    wpo::TrackingResult nothing;
+    nothing.kind = kind;
+    show ({}, -1.0, nothing);
 }
 
 void CameraView::handleAsyncUpdate()
 {
     {
         const juce::ScopedLock scopedLock (lock);
-        image = pendingImage;
-        result = pendingResult;
+        contents = pending;
     }
-    message.clear();
+
+    if (contents.image.isValid())
+        message.clear();
+
     repaint();
 }
 
@@ -77,16 +149,19 @@ void CameraView::setMirrored (bool shouldBeMirrored)
 
 void CameraView::setMessage (const juce::String& newMessage)
 {
-    cancelPendingUpdate();
+    {
+        const juce::ScopedLock scopedLock (lock);
+        pending = {};
+    }
+    contents = {};
     message = newMessage;
-    image = {};
-    result = {};
     repaint();
 }
 
 void CameraView::paint (juce::Graphics& g)
 {
     g.fillAll (juce::Colours::black);
+    const auto& image = contents.image;
 
     if (! image.isValid())
     {
@@ -98,49 +173,50 @@ void CameraView::paint (juce::Graphics& g)
 
     const auto area = juce::RectanglePlacement (juce::RectanglePlacement::centred)
                           .appliedTo (image.getBounds().toFloat(), getLocalBounds().toFloat());
-    auto transform = juce::RectanglePlacement (juce::RectanglePlacement::stretchToFit)
-                         .getTransformToFit (image.getBounds().toFloat(), area);
+    auto toView = juce::RectanglePlacement (juce::RectanglePlacement::stretchToFit)
+                      .getTransformToFit (image.getBounds().toFloat(), area);
 
     if (mirrored)
-        transform = transform.followedBy (juce::AffineTransform::scale (-1.0f, 1.0f, area.getCentreX(), area.getCentreY()));
+        toView = toView.followedBy (juce::AffineTransform::scale (-1.0f, 1.0f, area.getCentreX(), area.getCentreY()));
 
-    g.drawImageTransformed (image, transform);
+    g.drawImageTransformed (image, toView);
 
-    for (const auto& hand : result.hands)
-    {
-        const auto position = [&] (int index)
-        {
-            const auto& landmark = hand.landmarks[static_cast<size_t> (index)];
-            return juce::Point<float> (landmark.x * (float) image.getWidth(), landmark.y * (float) image.getHeight()).transformedBy (transform);
-        };
+    if (contents.body)
+        drawBody (g, *contents.body, toView);
 
-        g.setColour (hand.isRight ? juce::Colours::orange : juce::Colours::deepskyblue);
+    if (contents.face)
+        drawFace (g, *contents.face, toView);
 
-        for (const auto& bone : bones)
-            g.drawLine ({ position (bone[0]), position (bone[1]) }, 3.0f);
+    for (const auto& hand : contents.hands)
+        drawHand (g, hand, toView);
+}
 
-        // Nearer landmarks are larger and more solid, and drawn over farther ones.
-        const auto nearness = getNearness (hand, image.getBounds().toFloat());
-        std::array<int, wpo::numHandLandmarks> order;
-        std::iota (order.begin(), order.end(), 0);
-        std::sort (order.begin(), order.end(), [&] (int a, int b) { return nearness[(size_t) a] < nearness[(size_t) b]; });
+void CameraView::drawHand (juce::Graphics& g, const wpo::TrackedHand& hand, const juce::AffineTransform& toView) const
+{
+    const auto points = makePoints (hand.landmarks, contents.image.getBounds(), toView, 0.3f);
+    drawLines (g, hand.isRight ? juce::Colours::orange : juce::Colours::deepskyblue, handLines, points, 3.0f);
+    drawDots (g, points, 4.0f, 20.0f);
 
-        for (const int i : order)
-        {
-            const float amount = nearness[(size_t) i];
-            const float diameter = juce::jmap (amount, 4.0f, 20.0f);
-            g.setColour (juce::Colours::white.withAlpha (juce::jmap (amount, 0.2f, 1.0f)));
-            g.fillEllipse (juce::Rectangle<float> (diameter, diameter).withCentre (position (i)));
-        }
+    auto label = juce::String (hand.isRight ? "Right" : "Left");
 
-        g.setColour (juce::Colours::white);
+    if (! hand.gesture.empty())
+        label << " - " << juce::String (hand.gesture).replaceCharacter ('_', ' ');
 
-        auto label = juce::String (hand.isRight ? "Right" : "Left");
+    g.setColour (juce::Colours::white);
+    g.setFont (juce::FontOptions (16.0f, juce::Font::bold));
+    g.drawText (label, juce::Rectangle<float> (200.0f, 20.0f).withCentre (points.positions[0].translated (0.0f, 22.0f)), juce::Justification::centred);
+}
 
-        if (! hand.gesture.empty())
-            label << " - " << juce::String (hand.gesture).replaceCharacter ('_', ' ');
+void CameraView::drawBody (juce::Graphics& g, const wpo::TrackedBody& body, const juce::AffineTransform& toView) const
+{
+    const auto points = makePoints (body.landmarks, contents.image.getBounds(), toView, 0.3f);
+    drawLines (g, juce::Colours::limegreen, bodyLines, points, 3.0f, body.visibility);
+    drawDots (g, points, 3.0f, 11.0f, body.visibility);
+}
 
-        g.setFont (juce::FontOptions (16.0f, juce::Font::bold));
-        g.drawText (label, juce::Rectangle<float> (200.0f, 20.0f).withCentre (position (0).translated (0.0f, 22.0f)), juce::Justification::centred);
-    }
+void CameraView::drawFace (juce::Graphics& g, const wpo::TrackedFace& face, const juce::AffineTransform& toView) const
+{
+    const auto points = makePoints (face.landmarks, contents.image.getBounds(), toView, 0.5f);
+    drawLines (g, juce::Colours::violet, faceLines, points, 1.5f);
+    drawDots (g, points, 1.0f, 4.0f);
 }

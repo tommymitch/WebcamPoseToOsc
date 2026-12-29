@@ -4,6 +4,7 @@
 
 #include <atomic>
 #include <map>
+#include <span>
 
 namespace wpo
 {
@@ -25,15 +26,16 @@ private:
         float value = 0.0f, speed = 0.0f;
     };
 
-    struct HandState
+    struct State
     {
-        bool isRight = false;
         double timeSeconds = 0.0;
-        std::array<Channel, numHandLandmarks * 3> channels;
+        std::vector<Channel> channels;  // three per landmark
     };
 
+    void smooth (std::span<Landmark> landmarks, State& state, double timeSeconds, float minCutoff) const;
+
     std::atomic<float> amount { 0.0f };
-    std::map<int, HandState> hands;  // by hand id
+    std::map<int, State> states;  // whatever was tracked in the last frame
 };
 
 }  // namespace wpo

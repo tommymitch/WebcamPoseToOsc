@@ -39,4 +39,7 @@ private:
     std::vector<Ort::Value> inputValues, outputValues;
 };
 
+/** Throws if a model is not the one its tracker was written for. */
+void checkTensorSize (std::span<const float> tensor, std::size_t expected);
+
 }  // namespace wpo

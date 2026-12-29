@@ -8,25 +8,17 @@
 // (https://github.com/google-ai-edge/mediapipe), Apache 2.0, more closely.
 #include "HandTracker.h"
 
-#include <functional>
 #include <iterator>
-#include <numbers>
-#include <stdexcept>
 
 namespace wpo
 {
 
 namespace
 {
-constexpr int detectorSize = 192;
-constexpr int numAnchors = 2016;
-constexpr int valuesPerAnchor = 18;  // box (4), then 7 keypoints (x, y)
 constexpr int landmarkSize = 224;
 
-constexpr float minDetectionScore = 0.5f;
 constexpr float minPresence = 0.5f;
 constexpr float minGestureScore = 0.5f;
-constexpr float palmOverlapLimit = 0.3f;
 constexpr float sameHandOverlap = 0.5f;
 
 // The palm detector is the slowest model. With one hand already tracked, looking
@@ -44,12 +36,6 @@ constexpr std::array<std::size_t, 12> steadyLandmarks { 0, 1, 2, 3, 5, 6, 9, 10,
 
 constexpr std::array gestureNames { "None", "Closed_Fist", "Open_Palm", "Pointing_Up",
                                     "Thumb_Down", "Thumb_Up", "Victory", "ILoveYou" };
-
-/** The rotation that would make from -> to point straight up. */
-float rotationFromUpright (Vec2 from, Vec2 to)
-{
-    return std::numbers::pi_v<float> * 0.5f - std::atan2 (-(to.y - from.y), to.x - from.x);
-}
 
 Vec2 shiftAlongHand (Vec2 centre, float rotation, float distance)
 {
@@ -78,49 +64,24 @@ void normaliseForEmbedder (const std::array<Landmark, numHandLandmarks>& points,
     }
 }
 
-void checkSize (std::span<const float> tensor, std::size_t expected)
-{
-    if (tensor.size() != expected)
-        throw std::runtime_error ("Unexpected tensor size in a hand tracking model");
-}
 }  // namespace
 
 HandTracker::HandTracker (const Models& models)
-    : palmDetector (models.palmDetector, 2),
+    : palmDetector (models.palmDetector, { .inputSize = 192, .grids = { { 24, 2 }, { 12, 6 } }, .numKeypoints = 7 }),
       landmarkModel (models.landmarks, 2),
       gestureEmbedder (models.gestureEmbedder, 1),
-      gestureClassifier (models.gestureClassifier, 1),
-      anchors (makeAnchors())
+      gestureClassifier (models.gestureClassifier, 1)
 {
-    checkSize (palmDetector.input (0), detectorSize * detectorSize * 3);
-    checkSize (palmDetector.output (0), numAnchors * valuesPerAnchor);
-    checkSize (palmDetector.output (1), numAnchors);
-    checkSize (landmarkModel.input (0), landmarkSize * landmarkSize * 3);
-    checkSize (landmarkModel.output (0), numHandLandmarks * 3);
-    checkSize (landmarkModel.output (1), 1);
-    checkSize (landmarkModel.output (2), 1);
-    checkSize (landmarkModel.output (3), numHandLandmarks * 3);
-    checkSize (gestureEmbedder.input (0), numHandLandmarks * 3);
-    checkSize (gestureEmbedder.input (1), 1);
-    checkSize (gestureEmbedder.input (2), numHandLandmarks * 3);
-    checkSize (gestureClassifier.input (0), gestureEmbedder.output (0).size());
-    checkSize (gestureClassifier.output (0), gestureNames.size());
-}
-
-/** The detector predicts relative to these points: 2 per cell of a 24 x 24 grid, then 6 per cell of 12 x 12. */
-std::vector<Vec2> HandTracker::makeAnchors()
-{
-    std::vector<Vec2> result;
-    result.reserve (numAnchors);
-
-    for (const auto [cells, perCell] : { std::pair { 24, 2 }, std::pair { 12, 6 } })
-        for (int y = 0; y < cells; ++y)
-            for (int x = 0; x < cells; ++x)
-                for (int i = 0; i < perCell; ++i)
-                    result.push_back ({ (static_cast<float> (x) + 0.5f) / static_cast<float> (cells),
-                                        (static_cast<float> (y) + 0.5f) / static_cast<float> (cells) });
-
-    return result;
+    checkTensorSize (landmarkModel.input (0), landmarkSize * landmarkSize * 3);
+    checkTensorSize (landmarkModel.output (0), numHandLandmarks * 3);
+    checkTensorSize (landmarkModel.output (1), 1);
+    checkTensorSize (landmarkModel.output (2), 1);
+    checkTensorSize (landmarkModel.output (3), numHandLandmarks * 3);
+    checkTensorSize (gestureEmbedder.input (0), numHandLandmarks * 3);
+    checkTensorSize (gestureEmbedder.input (1), 1);
+    checkTensorSize (gestureEmbedder.input (2), numHandLandmarks * 3);
+    checkTensorSize (gestureClassifier.input (0), gestureEmbedder.output (0).size());
+    checkTensorSize (gestureClassifier.output (0), gestureNames.size());
 }
 
 void HandTracker::reset()
@@ -181,21 +142,18 @@ void HandTracker::process (const Frame& frame, TrackingResult& result)
 
 void HandTracker::detect (const Frame& frame, int limit)
 {
-    // Fit the whole frame into the detector's square input, padding the short side.
-    const auto width = static_cast<float> (frame.width), height = static_cast<float> (frame.height);
-    const float side = std::max (width, height);
-    const Vec2 padding { (side - width) * 0.5f, (side - height) * 0.5f };
-    const auto toFrame = Affine2D().translated (padding.x, padding.y)
-                                   .scaled (static_cast<float> (detectorSize) / side)
-                                   .inverted();
-
-    sampleToTensor (frame, toFrame, detectorSize, palmDetector.input (0).data());
-    palmDetector.run();
-
     auto numTracked = std::count_if (slots.begin(), slots.end(), [] (auto& slot) { return slot.has_value(); });
 
-    for (const auto& palm : decodePalms (side, padding, limit))
+    for (const auto& detection : palmDetector.detect (frame, limit))
     {
+        // Keypoint 0 is the wrist, keypoint 2 the middle finger's knuckle. Grow the
+        // palm towards the fingers to cover the whole hand.
+        const auto& box = detection.box;
+        const float rotation = rotationFromUpright (detection.keypoints[0], detection.keypoints[2]);
+        const Region palm { shiftAlongHand ({ box.x + box.width * 0.5f, box.y + box.height * 0.5f }, rotation, -0.5f * box.height),
+                            std::max (box.width, box.height) * 2.6f,
+                            rotation };
+
         // The two kinds of region differ in size, so overlap alone would miss some matches.
         const bool alreadyTracked = std::any_of (slots.begin(), slots.end(), [&palm] (auto& slot)
         {
@@ -211,62 +169,10 @@ void HandTracker::detect (const Frame& frame, int limit)
     }
 }
 
-std::vector<HandTracker::Region> HandTracker::decodePalms (float side, Vec2 padding, int limit) const
-{
-    const auto boxes = palmDetector.output (0);
-    const auto scores = palmDetector.output (1);
-
-    std::vector<std::pair<float, std::size_t>> candidates;
-
-    for (std::size_t i = 0; i < scores.size(); ++i)
-        if (const float score = 1.0f / (1.0f + std::exp (-std::clamp (scores[i], -100.0f, 100.0f))); score >= minDetectionScore)
-            candidates.emplace_back (score, i);
-
-    std::sort (candidates.begin(), candidates.end(), std::greater<>());
-
-    std::vector<Rect> kept;
-    std::vector<Region> regions;
-
-    for (const auto& [score, index] : candidates)
-    {
-        if (static_cast<int> (regions.size()) >= limit)
-            break;
-
-        const auto values = boxes.subspan (index * valuesPerAnchor, valuesPerAnchor);
-        const auto anchor = anchors[index];
-
-        // Positions relative to the anchor -> frame pixels.
-        const auto point = [&] (std::size_t offset) -> Vec2
-        {
-            return { (values[offset] / detectorSize + anchor.x) * side - padding.x,
-                     (values[offset + 1] / detectorSize + anchor.y) * side - padding.y };
-        };
-
-        const auto centre = point (0);
-        const float width = values[2] / detectorSize * side, height = values[3] / detectorSize * side;
-        const Rect box { centre.x - width * 0.5f, centre.y - height * 0.5f, width, height };
-
-        if (std::any_of (kept.begin(), kept.end(), [&box] (auto& other) { return intersectionOverUnion (box, other) > palmOverlapLimit; }))
-            continue;
-
-        // Keypoint 0 is the wrist, keypoint 2 the middle finger's knuckle. Grow the
-        // palm towards the fingers to cover the whole hand.
-        const float rotation = rotationFromUpright (point (4), point (8));
-        kept.push_back (box);
-        regions.push_back ({ shiftAlongHand (centre, rotation, -0.5f * height), std::max (width, height) * 2.6f, rotation });
-    }
-
-    return regions;
-}
-
 std::optional<TrackedHand> HandTracker::trackHand (const Frame& frame, Region& region)
 {
     constexpr auto cropSize = static_cast<float> (landmarkSize);
-    const auto cropToFrame = Affine2D().translated (-region.centre.x, -region.centre.y)
-                                       .rotated (-region.rotation)
-                                       .scaled (cropSize / region.size)
-                                       .translated (cropSize * 0.5f, cropSize * 0.5f)
-                                       .inverted();
+    const auto cropToFrame = region.cropToFrame (landmarkSize);
 
     sampleToTensor (frame, cropToFrame, landmarkSize, landmarkModel.input (0).data());
     landmarkModel.run();
@@ -303,7 +209,7 @@ std::optional<TrackedHand> HandTracker::trackHand (const Frame& frame, Region& r
 }
 
 /** Where to look for a hand in the next frame. */
-HandTracker::Region HandTracker::regionAround (const std::array<Landmark, numHandLandmarks>& pixels)
+Region HandTracker::regionAround (const std::array<Landmark, numHandLandmarks>& pixels)
 {
     const auto& middle = pixels[middleKnuckle];
     const Vec2 knuckles { ((pixels[indexKnuckle].x + pixels[ringKnuckle].x) * 0.5f + middle.x) * 0.5f,

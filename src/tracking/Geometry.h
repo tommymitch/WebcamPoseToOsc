@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <numbers>
 
 namespace wpo
 {
@@ -62,9 +63,41 @@ struct Affine2D
     Vec2 transform (Vec2 p) const { return { m00 * p.x + m01 * p.y + m02, m10 * p.x + m11 * p.y + m12 }; }
 };
 
-/** Samples a transformed square of the frame into an interleaved RGB tensor in
-    0..1, with bilinear filtering. Anything outside the frame is black. */
-inline void sampleToTensor (const Frame& frame, const Affine2D& destToSource, int destSize, float* dest)
+/** A rotated square in frame pixels, turned so that what is tracked is upright inside it. */
+struct Region
+{
+    Vec2 centre;
+    float size = 0.0f;
+    float rotation = 0.0f;
+
+    Rect bounds() const { return { centre.x - size * 0.5f, centre.y - size * 0.5f, size, size }; }
+
+    /** From pixels of a square crop of this region to frame pixels. */
+    Affine2D cropToFrame (int cropSize) const
+    {
+        const auto side = static_cast<float> (cropSize);
+        return Affine2D().translated (-centre.x, -centre.y)
+                         .rotated (-rotation)
+                         .scaled (side / size)
+                         .translated (side * 0.5f, side * 0.5f)
+                         .inverted();
+    }
+};
+
+/** The rotation of something whose upright direction is from -> to. */
+inline float rotationFromUpright (Vec2 from, Vec2 to)
+{
+    return std::numbers::pi_v<float> * 0.5f - std::atan2 (-(to.y - from.y), to.x - from.x);
+}
+
+inline float sigmoid (float value)
+{
+    return 1.0f / (1.0f + std::exp (-value));
+}
+
+/** Samples a transformed square of the frame into an interleaved RGB tensor, with
+    bilinear filtering. White is 1 and black is `low`, as is anything outside the frame. */
+inline void sampleToTensor (const Frame& frame, const Affine2D& destToSource, int destSize, float* dest, float low = 0.0f)
 {
     const auto channel = [&frame] (int x, int y, int offset) -> float
     {
@@ -73,6 +106,8 @@ inline void sampleToTensor (const Frame& frame, const Affine2D& destToSource, in
 
         return static_cast<float> (frame.pixels[static_cast<std::ptrdiff_t> (y) * frame.stride + x * 4 + offset]);
     };
+
+    const float scale = (1.0f - low) / 255.0f;
 
     for (int y = 0; y < destSize; ++y)
     {
@@ -87,7 +122,7 @@ inline void sampleToTensor (const Frame& frame, const Affine2D& destToSource, in
             {
                 const float top = std::lerp (channel (x0, y0, offset), channel (x0 + 1, y0, offset), tx);
                 const float bottom = std::lerp (channel (x0, y0 + 1, offset), channel (x0 + 1, y0 + 1, offset), tx);
-                *dest++ = std::lerp (top, bottom, ty) / 255.0f;
+                *dest++ = low + std::lerp (top, bottom, ty) * scale;
             }
         }
     }

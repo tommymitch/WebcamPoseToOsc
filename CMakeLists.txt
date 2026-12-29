@@ -21,9 +21,12 @@ include(cmake/Dependencies.cmake)
 
 # Tracking: plain C++ and ONNX Runtime, no JUCE.
 add_library(wpo_tracking STATIC
+    src/tracking/BodyTracker.cpp
+    src/tracking/FaceTracker.cpp
     src/tracking/HandTracker.cpp
     src/tracking/LandmarkSmoother.cpp
     src/tracking/OnnxModel.cpp
+    src/tracking/RegionDetector.cpp
     src/tracking/TrackingWorker.cpp)
 target_include_directories(wpo_tracking PUBLIC src)
 target_link_libraries(wpo_tracking PUBLIC wpo::onnxruntime)
@@ -36,7 +39,15 @@ juce_add_binary_data(wpo_models
         "${WPO_MODELS_DIR}/hand_detector.onnx"
         "${WPO_MODELS_DIR}/hand_landmarks_detector.onnx"
         "${WPO_MODELS_DIR}/gesture_embedder.onnx"
-        "${WPO_MODELS_DIR}/canned_gesture_classifier.onnx")
+        "${WPO_MODELS_DIR}/canned_gesture_classifier.onnx"
+        "${WPO_MODELS_DIR}/pose_detector.onnx"
+        "${WPO_MODELS_DIR}/pose_landmarks_detector.onnx"
+        "${WPO_MODELS_DIR}/face_detector.onnx"
+        "${WPO_MODELS_DIR}/face_landmarks_detector.onnx"
+        "${WPO_MODELS_DIR}/face_blendshapes.onnx")
+
+target_include_directories(wpo_models INTERFACE src)
+target_link_libraries(wpo_models INTERFACE wpo_tracking)
 
 # Camera and OSC use JUCE modules, which are compiled into the final target, so
 # these are interface libraries: link them from any JUCE app.

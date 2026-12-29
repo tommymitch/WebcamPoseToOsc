@@ -2,10 +2,8 @@
 // is tracked in each of them:  wpo_tests photo.jpg ...
 #include "camera/CameraInput.h"
 #include "osc/OscOutput.h"
-#include "tracking/HandTracker.h"
+#include "models/BundledTrackers.h"
 #include "tracking/TrackingWorker.h"
-
-#include <WpoModels.h>
 
 #include <chrono>
 #include <iostream>
@@ -14,20 +12,6 @@ using namespace wpo;
 
 namespace
 {
-std::span<const std::byte> bytes (const char* data, int size)
-{
-    return std::as_bytes (std::span (data, static_cast<size_t> (size)));
-}
-
-std::unique_ptr<HandTracker> makeHandTracker()
-{
-    return std::make_unique<HandTracker> (HandTracker::Models {
-        .palmDetector = bytes (WpoModels::hand_detector_onnx, WpoModels::hand_detector_onnxSize),
-        .landmarks = bytes (WpoModels::hand_landmarks_detector_onnx, WpoModels::hand_landmarks_detector_onnxSize),
-        .gestureEmbedder = bytes (WpoModels::gesture_embedder_onnx, WpoModels::gesture_embedder_onnxSize),
-        .gestureClassifier = bytes (WpoModels::canned_gesture_classifier_onnx, WpoModels::canned_gesture_classifier_onnxSize) });
-}
-
 Frame makeBlankFrame()
 {
     return CameraInput::makeFrame (juce::Image (juce::Image::ARGB, 640, 480, true, juce::SoftwareImageType()));
@@ -82,6 +66,60 @@ struct OscTests final : juce::UnitTest
             expect (messages[3].getAddressPattern().toString() == "/hand/right/gesture");
             expect (messages[3][0].getString() == "Victory");
             expectEquals (messages[3][1].getFloat32(), 0.8f);
+        }
+
+        beginTest ("Body");
+        {
+            TrackingResult body;
+            body.kind = TrackingKind::body;
+            auto messages = OscOutput::makeMessages (body, OscOutput::Format::standard, true);
+            expectEquals ((int) messages.size(), 1);
+            expect (messages[0].getAddressPattern().toString() == "/body/present");
+            expectEquals (messages[0][0].getInt32(), 0);
+
+            body.body.emplace();
+            body.body->landmarks.fill ({ 0.25f, 0.5f, -0.1f });
+            body.body->visibility.fill (0.7f);
+            messages = OscOutput::makeMessages (body, OscOutput::Format::mediapipe2osc, true);
+            expectEquals ((int) messages.size(), 3);
+            expectEquals (messages[0][0].getInt32(), 1);
+            expect (messages[1].getAddressPattern().toString() == "/body/landmarks");
+            expectEquals (messages[1].size(), 33 * 3);
+            expectEquals (messages[1][0].getFloat32(), 0.75f);
+            expect (messages[2].getAddressPattern().toString() == "/body/visibility");
+            expectEquals (messages[2].size(), 33);
+        }
+
+        TrackingResult face;
+        face.kind = TrackingKind::face;
+        face.face.emplace();
+        face.face->landmarks.fill ({ 0.25f, 0.5f, -0.1f });
+        face.face->expressions.fill (0.7f);
+
+        beginTest ("Face");
+        {
+            const auto messages = OscOutput::makeMessages (face, OscOutput::Format::standard, true);
+            expectEquals ((int) messages.size(), 3);
+            expect (messages[0].getAddressPattern().toString() == "/face/present");
+            expect (messages[1].getAddressPattern().toString() == "/face/landmarks");
+            expectEquals (messages[1].size(), 478 * 3);
+            expect (messages[2].getAddressPattern().toString() == "/face/expressions");
+            expectEquals (messages[2].size(), 52);
+        }
+
+        beginTest ("Even the largest message arrives over UDP");
+        {
+            juce::DatagramSocket socket;
+            expect (socket.bindToPort (0, "127.0.0.1"));
+            OscOutput output;
+            expect (output.connect ("127.0.0.1", socket.getBoundPort()));
+            expect (output.send (face));
+            char buffer[16384];
+            expectEquals (socket.waitUntilReady (true, 2000), 1);
+            socket.read (buffer, sizeof (buffer), false);  // present
+            expectEquals (socket.waitUntilReady (true, 2000), 1);
+            // address padded to 16, type tags to 1436, 1434 floats
+            expectEquals (socket.read (buffer, sizeof (buffer), false), 16 + 1436 + 1434 * 4);
         }
 
         beginTest ("Messages arrive over UDP");
@@ -143,6 +181,7 @@ struct WorkerTests final : juce::UnitTest
 
     struct SlowTracker final : Tracker
     {
+        TrackingKind getKind() const override { return TrackingKind::hands; }
         void process (const Frame&, TrackingResult&) override { std::this_thread::sleep_for (std::chrono::milliseconds (50)); }
         void reset() override {}
     };
@@ -172,23 +211,35 @@ struct WorkerTests final : juce::UnitTest
     }
 };
 
-struct HandTrackerTests final : juce::UnitTest
+struct TrackerTests final : juce::UnitTest
 {
-    HandTrackerTests() : UnitTest ("Hand tracker") {}
+    TrackerTests() : UnitTest ("Trackers") {}
 
     void runTest() override
     {
         beginTest ("The models load, and find nothing in a blank image");
         TrackingResult result;
         makeHandTracker()->process (makeBlankFrame(), result);
-        expect (result.hands.empty());
+        makeBodyTracker()->process (makeBlankFrame(), result);
+        makeFaceTracker()->process (makeBlankFrame(), result);
+        expect (result.hands.empty() && ! result.body && ! result.face);
     }
 };
 
 OscTests oscTests;
 SmootherTests smootherTests;
 WorkerTests workerTests;
-HandTrackerTests handTrackerTests;
+TrackerTests trackerTests;
+
+void print (std::span<const Landmark> landmarks)
+{
+    std::cout << "   ";
+
+    for (const auto& landmark : landmarks)
+        std::cout << " " << landmark.x << "," << landmark.y << "," << landmark.z;
+
+    std::cout << "\n";
+}
 
 bool trackImage (const juce::File& file)
 {
@@ -201,43 +252,51 @@ bool trackImage (const juce::File& file)
     }
 
     const auto frame = CameraInput::makeFrame (juce::SoftwareImageType().convert (image).convertedToFormat (juce::Image::ARGB));
-    const auto tracker = makeHandTracker();
+    std::cout << file.getFileName() << "\n";
 
-    // The first frame needs the detector; later ones follow the hands.
-    constexpr int repeats = 100;
-    double firstMs = 0.0, laterMs = 0.0;
-    TrackingResult result, firstResult;
-
-    for (int i = 0; i <= repeats; ++i)
+    for (const auto& tracker : { std::unique_ptr<Tracker> (makeHandTracker()), std::unique_ptr<Tracker> (makeBodyTracker()), std::unique_ptr<Tracker> (makeFaceTracker()) })
     {
-        result = {};
-        const auto start = std::chrono::steady_clock::now();
-        tracker->process (frame, result);
-        const auto ms = std::chrono::duration<double, std::milli> (std::chrono::steady_clock::now() - start).count();
+        // The first frame needs the detector; later ones follow what it found.
+        constexpr int repeats = 50;
+        double firstMs = 0.0, laterMs = 0.0;
+        TrackingResult result;
 
-        if (i == 0)
+        for (int i = 0; i <= repeats; ++i)
         {
-            firstMs = ms;
-            firstResult = result;
+            result = {};
+            const auto start = std::chrono::steady_clock::now();
+            tracker->process (frame, result);
+            const auto ms = std::chrono::duration<double, std::milli> (std::chrono::steady_clock::now() - start).count();
+            (i == 0 ? firstMs : laterMs) += i == 0 ? ms : ms / repeats;
         }
-        else
+
+        const char* const names[] { "hands", "body", "face" };
+        std::cout << " " << names[(int) tracker->getKind()] << ": first frame " << firstMs << " ms, then " << laterMs << " ms\n";
+
+        for (const auto& hand : result.hands)
         {
-            laterMs += ms / repeats;
+            std::cout << "  " << (hand.isRight ? "right" : "left") << " " << hand.confidence << " "
+                      << (hand.gesture.empty() ? "None" : hand.gesture) << " " << hand.gestureScore << "\n";
+            print (hand.landmarks);
         }
-    }
 
-    std::cout << file.getFileName() << ": first frame " << firstMs << " ms, then " << laterMs << " ms, "
-              << firstResult.hands.size() << " hand(s), then " << result.hands.size() << "\n";
+        if (result.body)
+        {
+            std::cout << "  body " << result.body->confidence << "\n";
+            print (result.body->landmarks);
+        }
 
-    for (const auto& hand : result.hands)
-    {
-        std::cout << "  " << (hand.isRight ? "right" : "left") << " " << hand.confidence << " "
-                  << (hand.gesture.empty() ? "None" : hand.gesture) << " " << hand.gestureScore << "\n   ";
+        if (result.face)
+        {
+            std::cout << "  face " << result.face->confidence;
 
-        for (const auto& landmark : hand.landmarks)
-            std::cout << " " << landmark.x << "," << landmark.y << "," << landmark.z;
+            for (size_t i = 0; i < expressionNames.size(); ++i)
+                if (result.face->expressions[i] > 0.3f)
+                    std::cout << " " << expressionNames[i] << "=" << result.face->expressions[i];
 
-        std::cout << "\n";
+            std::cout << "\n";
+            print (result.face->landmarks);
+        }
     }
 
     return true;

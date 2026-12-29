@@ -53,6 +53,7 @@ void TrackingWorker::run()
         {
             const auto start = std::chrono::steady_clock::now();
             TrackingResult result;
+            result.kind = tracker->getKind();
             tracker->process (frame, result);
             smoother.process (result, frame.timeSeconds);
             result.processingMs = std::chrono::duration<double, std::milli> (std::chrono::steady_clock::now() - start).count();

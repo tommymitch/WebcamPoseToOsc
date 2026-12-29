@@ -84,4 +84,10 @@ void OnnxModel::run()
                  outputNames.data(), outputValues.data(), outputValues.size());
 }
 
+void checkTensorSize (std::span<const float> tensor, std::size_t expected)
+{
+    if (tensor.size() != expected)
+        throw std::runtime_error ("Unexpected tensor size in a tracking model");
+}
+
 }  // namespace wpo

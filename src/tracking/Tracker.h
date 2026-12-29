@@ -12,6 +12,8 @@ class Tracker
 public:
     virtual ~Tracker() = default;
 
+    virtual TrackingKind getKind() const = 0;
+
     /** Tracks one frame, adding what it finds to the result. May take a while. */
     virtual void process (const Frame& frame, TrackingResult& result) = 0;
 
