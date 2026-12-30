@@ -26,6 +26,8 @@ The model cards also describe the intended uses. The models are not meant for li
 
 Files adapted from the workshop say so at the top, with what was changed.
 
+The hand and body landmark diagrams in `docs/images` are from MediaPipe's documentation, placed on a white background. The face diagrams are drawn from MediaPipe's face mesh. Both are Apache 2.0.
+
 The static ONNX Runtime library is built by the [anira project](https://github.com/anira-project/backends). Neither the anira library nor any of its other dependencies is used.
 
 An app that includes this code must ship the licence texts of the components it contains.

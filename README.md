@@ -18,9 +18,23 @@ Start the app with `open` or a double-click. Started from a terminal or an IDE, 
 
 The Windows build has not been tested yet.
 
-## OSC messages
+## Controls
 
-Messages go to `127.0.0.1` port `8000` unless you change it. `left` and `right` are your own left and right hands.
+| Control | What it does |
+|---|---|
+| *Camera* | chooses the webcam |
+| *Hands*, *Body*, *Face* | switch each kind of tracking on or off; each one that is on uses more of the processor |
+| *Max hands* | the most hands to look for |
+| *Mirror* | flips the picture and `x`, like a mirror |
+| *Send to*, *Port* | where the OSC messages go |
+| *Format* | which [messages](#osc-dictionary) are sent |
+| *Smoothing* | steadies the landmarks; turn it down for the quickest response |
+
+In the picture, nearer landmarks are drawn larger and more solid.
+
+## OSC dictionary
+
+Messages go to `127.0.0.1` port `8000` over UDP unless you change it. `left` and `right` are your own left and right.
 
 ### Standard format
 
@@ -29,14 +43,14 @@ Sent for every tracked camera frame. Hands, body and face are sent separately, e
 | Address | Arguments |
 |---|---|
 | `/hand/left/present`, `/hand/right/present` | int: 1 if the hand is visible, otherwise 0 |
-| `/hand/left/landmarks`, `/hand/right/landmarks` | 63 floats: x, y, z of 21 landmarks |
+| `/hand/left/landmarks`, `/hand/right/landmarks` | 63 floats: x, y, z of [21 landmarks](#hand) |
 | `/hand/left/gesture`, `/hand/right/gesture` | string: the gesture, float: its score from 0 to 1 |
 | `/body/present` | int: 1 if a person is visible, otherwise 0 |
-| `/body/landmarks` | 99 floats: x, y, z of 33 landmarks |
+| `/body/landmarks` | 99 floats: x, y, z of [33 landmarks](#body) |
 | `/body/visibility` | 33 floats: how likely each landmark is to be in view, from 0 to 1 |
 | `/face/present` | int: 1 if a face is visible, otherwise 0 |
-| `/face/landmarks` | 1434 floats: x, y, z of 478 landmarks |
-| `/face/expressions` | 52 floats from 0 to 1, in the order [below](#face-expressions) |
+| `/face/landmarks` | 1434 floats: x, y, z of [478 landmarks](#face) |
+| `/face/expressions` | 52 floats from 0 to 1, in [this order](#face-expressions) |
 
 Everything but `present` is only sent for what is visible. There is at most one hand per side, one body and one face. The gestures are `None`, `Closed_Fist`, `Open_Palm`, `Pointing_Up`, `Thumb_Down`, `Thumb_Up`, `Victory` and `ILoveYou`.
 
@@ -44,19 +58,94 @@ Everything but `present` is only sent for what is visible. There is at most one 
 
 `/left` and `/right`, each with the same 63 floats, and nothing when no hand is visible. Body and face, which mediapipe2osc did not have, are sent as in the standard format. Patches made for mediapipe2osc should work unchanged; for the closest match, leave *Mirror* on and turn *Smoothing* down to zero.
 
-### Landmarks
+### Reading the landmarks
+
+Each `landmarks` message is one flat list: `x`, `y`, `z` of landmark 0, then `x`, `y`, `z` of landmark 1, and so on. Counting arguments from 0, landmark *n* starts at argument 3 × *n*. The tip of the index finger is hand landmark 8, for example, so it is arguments 24, 25 and 26.
 
 - `x` and `y` run from 0 to 1 across the camera image, from the top left. They can go a little outside that range at the edges. *Mirror* flips `x`.
-- `z` is an estimate of depth relative to the wrist, the middle of the hips or the middle of the head, on roughly the same scale as `x`. Negative is closer to the camera.
-- The order is MediaPipe's, for the [body](https://ai.google.dev/edge/mediapipe/solutions/vision/pose_landmarker#pose_landmarker_model) and the [face](https://storage.googleapis.com/mediapipe-assets/documentation/mediapipe_face_landmark_fullsize.png) too. For a hand, 0 is the wrist, then four points each, from base to tip, for the thumb (1-4), index (5-8), middle (9-12), ring (13-16) and little finger (17-20).
+- `z` is an estimate of depth, on roughly the same scale as `x`. Negative is closer to the camera. It is relative to the wrist for a hand, the middle of the hips for the body and the middle of the head for the face.
 
-Body tracking needs most of the body in view. `/face/landmarks` is a large message of about 7 KB, so some programs may need their UDP receive size raised for it.
+This prints the tip of the right index finger, using [python-osc](https://pypi.org/project/python-osc/):
+
+```python
+from pythonosc.dispatcher import Dispatcher
+from pythonosc.osc_server import BlockingOSCUDPServer
+
+INDEX_FINGER_TIP = 8
+
+def hand(address, *values):
+    x, y, z = values[3 * INDEX_FINGER_TIP:][:3]
+    print(f"x {x:.2f}  y {y:.2f}  z {z:.2f}")
+
+dispatcher = Dispatcher()
+dispatcher.map("/hand/right/landmarks", hand)
+BlockingOSCUDPServer(("127.0.0.1", 8000), dispatcher).serve_forever()
+```
+
+The [examples for mediapipe2osc](https://github.com/tommymitch/mediapipe2osc/tree/HEAD/oscexamples) are written for the mediapipe2osc format.
+
+## Landmark numbers
+
+### Hand
+
+21 landmarks, in `/hand/left/landmarks` and `/hand/right/landmarks`, and in `/left` and `/right`. Both hands use the same numbers.
+
+![Numbered hand landmarks](docs/images/hand-landmarks.png)
+
+### Body
+
+33 landmarks, in `/body/landmarks`. `/body/visibility` has one value for each, in the same order. Tracking needs most of the body in view.
+
+![Numbered body landmarks](docs/images/body-landmarks.png)
+
+### Face
+
+478 landmarks, in `/face/landmarks`. Some useful ones:
+
+| Landmark | Number |
+|---|---|
+| Top of the forehead | 10 |
+| Tip of the nose | 4 |
+| Bottom of the chin | 152 |
+| Corners of the right eye, outer and inner | 33, 133 |
+| Corners of the left eye, outer and inner | 263, 362 |
+| Centre of the right and left iris | 468, 473 |
+| Corners of the mouth, right and left | 61, 291 |
+| Inner edge of the upper and lower lip | 13, 14 |
+
+The face is drawn partly flattened out and seen from the front, so its right side is on the left. The dashed areas have close-ups below.
+
+![Numbered face landmarks](docs/images/face-overview.svg)
+
+![Right eye landmarks](docs/images/face-right-eye.svg)
+
+![Left eye landmarks](docs/images/face-left-eye.svg)
+
+![Nose landmarks](docs/images/face-nose.svg)
+
+![Lips landmarks](docs/images/face-lips.svg)
+
+The message is about 7 KB, so some programs may need their UDP receive size raised for it.
 
 ### Face expressions
 
-Left and right are the person's own. The first value, `_neutral`, can be ignored.
+52 values, in `/face/expressions`. Left and right are the person's own. `_neutral` can be ignored.
 
-0 `_neutral`, 1 `browDownLeft`, 2 `browDownRight`, 3 `browInnerUp`, 4 `browOuterUpLeft`, 5 `browOuterUpRight`, 6 `cheekPuff`, 7 `cheekSquintLeft`, 8 `cheekSquintRight`, 9 `eyeBlinkLeft`, 10 `eyeBlinkRight`, 11 `eyeLookDownLeft`, 12 `eyeLookDownRight`, 13 `eyeLookInLeft`, 14 `eyeLookInRight`, 15 `eyeLookOutLeft`, 16 `eyeLookOutRight`, 17 `eyeLookUpLeft`, 18 `eyeLookUpRight`, 19 `eyeSquintLeft`, 20 `eyeSquintRight`, 21 `eyeWideLeft`, 22 `eyeWideRight`, 23 `jawForward`, 24 `jawLeft`, 25 `jawOpen`, 26 `jawRight`, 27 `mouthClose`, 28 `mouthDimpleLeft`, 29 `mouthDimpleRight`, 30 `mouthFrownLeft`, 31 `mouthFrownRight`, 32 `mouthFunnel`, 33 `mouthLeft`, 34 `mouthLowerDownLeft`, 35 `mouthLowerDownRight`, 36 `mouthPressLeft`, 37 `mouthPressRight`, 38 `mouthPucker`, 39 `mouthRight`, 40 `mouthRollLower`, 41 `mouthRollUpper`, 42 `mouthShrugLower`, 43 `mouthShrugUpper`, 44 `mouthSmileLeft`, 45 `mouthSmileRight`, 46 `mouthStretchLeft`, 47 `mouthStretchRight`, 48 `mouthUpperUpLeft`, 49 `mouthUpperUpRight`, 50 `noseSneerLeft`, 51 `noseSneerRight`.
+| | | | |
+|---|---|---|---|
+| 0 `_neutral` | 13 `eyeLookInLeft` | 26 `jawRight` | 39 `mouthRight` |
+| 1 `browDownLeft` | 14 `eyeLookInRight` | 27 `mouthClose` | 40 `mouthRollLower` |
+| 2 `browDownRight` | 15 `eyeLookOutLeft` | 28 `mouthDimpleLeft` | 41 `mouthRollUpper` |
+| 3 `browInnerUp` | 16 `eyeLookOutRight` | 29 `mouthDimpleRight` | 42 `mouthShrugLower` |
+| 4 `browOuterUpLeft` | 17 `eyeLookUpLeft` | 30 `mouthFrownLeft` | 43 `mouthShrugUpper` |
+| 5 `browOuterUpRight` | 18 `eyeLookUpRight` | 31 `mouthFrownRight` | 44 `mouthSmileLeft` |
+| 6 `cheekPuff` | 19 `eyeSquintLeft` | 32 `mouthFunnel` | 45 `mouthSmileRight` |
+| 7 `cheekSquintLeft` | 20 `eyeSquintRight` | 33 `mouthLeft` | 46 `mouthStretchLeft` |
+| 8 `cheekSquintRight` | 21 `eyeWideLeft` | 34 `mouthLowerDownLeft` | 47 `mouthStretchRight` |
+| 9 `eyeBlinkLeft` | 22 `eyeWideRight` | 35 `mouthLowerDownRight` | 48 `mouthUpperUpLeft` |
+| 10 `eyeBlinkRight` | 23 `jawForward` | 36 `mouthPressLeft` | 49 `mouthUpperUpRight` |
+| 11 `eyeLookDownLeft` | 24 `jawLeft` | 37 `mouthPressRight` | 50 `noseSneerLeft` |
+| 12 `eyeLookDownRight` | 25 `jawOpen` | 38 `mouthPucker` | 51 `noseSneerRight` |
 
 ## Using it in another app
 
@@ -90,6 +179,10 @@ python3 -m venv venv
 venv/bin/pip install -r scripts/requirements.txt
 venv/bin/python scripts/convert_models.py build/converted-models
 ```
+
+## Redrawing the face diagrams
+
+[`scripts/draw_face_landmarks.py`](scripts/draw_face_landmarks.py) draws them from MediaPipe's face mesh. How to run it is at the top of the file.
 
 ## Licence
 
