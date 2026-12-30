@@ -6,6 +6,7 @@
 | [ONNX Runtime](https://github.com/microsoft/onnxruntime) 1.26.0 | running the models | [MIT](https://github.com/microsoft/onnxruntime/blob/v1.26.0/LICENSE), with its own [third-party notices](https://github.com/microsoft/onnxruntime/blob/v1.26.0/ThirdPartyNotices.txt) |
 | [MediaPipe](https://github.com/google-ai-edge/mediapipe) models, converted to ONNX, and tracking steps that follow its source | tracking | Apache 2.0 |
 | [Real-Time Neural Inference Workshop](https://github.com/anira-project/realtime-inference-workshop), by the anira project | parts of the tracking and camera code | Apache 2.0 |
+| [Questrial](https://github.com/googlefonts/questrial) | the font in the app | [SIL Open Font Licence 1.1](app/fonts/OFL.txt) |
 
 ## Models
 

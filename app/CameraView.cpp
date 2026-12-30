@@ -1,5 +1,6 @@
 #include "CameraView.h"
 #include "Skeletons.h"
+#include "Style.h"
 
 #include <algorithm>
 #include <numeric>
@@ -63,6 +64,55 @@ void drawLines (juce::Graphics& g, juce::Colour colour, const int (&lines)[numLi
             g.setColour (colour.withMultipliedAlpha (juce::jmin (opacity[a], opacity[b])));
 
         g.drawLine ({ points.positions[a], points.positions[b] }, thickness);
+    }
+}
+
+/** Draws a finger as three lines that cross each other and meet at both ends, like the
+    ones in the mica lab logo. */
+void drawFinger (juce::Graphics& g, const int (&finger)[5], const Points& points)
+{
+    // A smooth curve through the joints (a Catmull-Rom spline).
+    constexpr int stepsPerBone = 10, numSteps = 4 * stepsPerBone;
+    std::array<juce::Point<float>, numSteps + 1> curve;
+    float length = 0.0f;
+
+    for (int i = 0; i <= numSteps; ++i)
+    {
+        const int bone = juce::jmin (i / stepsPerBone, 3);
+        const float t = (float) (i - bone * stepsPerBone) / (float) stepsPerBone;
+        const auto joint = [&] (int n) { return points.positions[(size_t) finger[juce::jlimit (0, 4, n)]]; };
+        const auto a = joint (bone - 1), b = joint (bone), c = joint (bone + 1), d = joint (bone + 2);
+        curve[(size_t) i] = (b * 2.0f + (c - a) * t + (a * 2.0f - b * 5.0f + c * 4.0f - d) * (t * t)
+                             + (b * 3.0f - a - c * 3.0f + d) * (t * t * t)) * 0.5f;
+
+        if (i > 0)
+            length += curve[(size_t) i].getDistanceFrom (curve[(size_t) i - 1]);
+    }
+
+    // Less spread for a finger that looks short because it points at the camera.
+    const float spread = juce::jmin (0.02f * points.size, 0.06f * length);
+    const juce::PathStrokeType stroke (juce::jlimit (1.2f, 2.5f, 0.006f * points.size), juce::PathStrokeType::curved, juce::PathStrokeType::rounded);
+
+    for (int line = 0; line < 3; ++line)
+    {
+        juce::Path path;
+
+        for (int i = 0; i <= numSteps; ++i)
+        {
+            const auto direction = curve[(size_t) juce::jmin (i + 1, numSteps)] - curve[(size_t) juce::jmax (i - 1, 0)];
+            const auto sideways = juce::Point<float> (-direction.y, direction.x) / juce::jmax (direction.getDistanceFromOrigin(), 0.001f);
+            const float t = (float) i / (float) numSteps;
+            const float offset = spread * std::sin (juce::MathConstants<float>::pi * t)
+                                 * std::sin (juce::MathConstants<float>::twoPi * (1.1f * t + (float) line / 3.0f));
+            const auto point = curve[(size_t) i] + sideways * offset;
+
+            if (i == 0)
+                path.startNewSubPath (point);
+            else
+                path.lineTo (point);
+        }
+
+        g.strokePath (path, stroke);
     }
 }
 
@@ -169,12 +219,18 @@ void CameraView::setMessage (const juce::String& newMessage)
 
 void CameraView::paint (juce::Graphics& g)
 {
-    g.fillAll (juce::Colours::black);
+    g.fillAll (Style::charcoal);
+
+    juce::Path frame;
+    frame.addRoundedRectangle (getLocalBounds().toFloat(), Style::cornerSize);
+    g.reduceClipRegion (frame);
+    g.fillAll (Style::darkCharcoal);
+
     const auto& image = contents.image;
 
     if (! image.isValid())
     {
-        g.setColour (juce::Colours::lightgrey);
+        g.setColour (Style::paleGrey);
         g.setFont (juce::FontOptions (16.0f));
         g.drawFittedText (message, getLocalBounds().reduced (20), juce::Justification::centred, 4);
         return;
@@ -203,8 +259,12 @@ void CameraView::paint (juce::Graphics& g)
 void CameraView::drawHand (juce::Graphics& g, const wpo::TrackedHand& hand, const juce::AffineTransform& toView) const
 {
     const auto points = makePoints (hand.landmarks, contents.image.getBounds(), toView);
-    drawLines (g, hand.isRight ? juce::Colours::orange : juce::Colours::deepskyblue, handLines, points, 3.0f);
-    drawDots (g, points, 0.035f, 0.09f);
+    g.setColour (hand.isRight ? Style::rightHand : Style::leftHand);
+
+    for (const auto& finger : fingers)
+        drawFinger (g, finger, points);
+
+    drawDots (g, points, 0.02f, 0.05f);
 
     auto label = juce::String (hand.isRight ? "Right" : "Left");
 
@@ -212,20 +272,29 @@ void CameraView::drawHand (juce::Graphics& g, const wpo::TrackedHand& hand, cons
         label << " - " << juce::String (hand.gesture).replaceCharacter ('_', ' ');
 
     g.setColour (juce::Colours::white);
-    g.setFont (juce::FontOptions (16.0f, juce::Font::bold));
+    g.setFont (juce::FontOptions (17.0f));
     g.drawText (label, juce::Rectangle<float> (200.0f, 20.0f).withCentre (points.positions[0].translated (0.0f, 22.0f)), juce::Justification::centred);
 }
 
 void CameraView::drawBody (juce::Graphics& g, const wpo::TrackedBody& body, const juce::AffineTransform& toView) const
 {
     const auto points = makePoints (body.landmarks, contents.image.getBounds(), toView);
-    drawLines (g, juce::Colours::limegreen, bodyLines, points, 3.0f, body.visibility);
-    drawDots (g, points, 0.006f, 0.014f, body.visibility);
+    auto opacity = body.visibility;
+
+    // Leaves out the few points on the face and hands when those are tracked in detail.
+    if (contents.face)
+        std::fill_n (opacity.begin(), 11, 0.0f);
+
+    for (const auto& hand : contents.hands)
+        for (size_t i = hand.isRight ? 18 : 17; i < 23; i += 2)
+            opacity[i] = 0.0f;
+
+    drawLines (g, Style::body, bodyLines, points, 2.5f, opacity);
+    drawDots (g, points, 0.006f, 0.014f, opacity);
 }
 
 void CameraView::drawFace (juce::Graphics& g, const wpo::TrackedFace& face, const juce::AffineTransform& toView) const
 {
     const auto points = makePoints (face.landmarks, contents.image.getBounds(), toView);
-    drawLines (g, juce::Colours::violet, faceLines, points, 1.5f);
-    drawDots (g, points, 0.004f, 0.016f);
+    drawLines (g, Style::face, faceLines, points, 1.5f);
 }

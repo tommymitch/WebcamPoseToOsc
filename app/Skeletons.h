@@ -1,11 +1,10 @@
-// Pairs of landmarks to join with lines, from Google's MediaPipe, Apache 2.0
+// Landmarks to join with lines, from Google's MediaPipe, Apache 2.0
 // (https://github.com/google-ai-edge/mediapipe).
 #pragma once
 
-inline constexpr int handLines[][2] {
-    { 0, 1 }, { 1, 2 }, { 2, 3 }, { 3, 4 }, { 0, 5 }, { 5, 6 }, { 6, 7 }, { 7, 8 },
-    { 5, 9 }, { 9, 10 }, { 10, 11 }, { 11, 12 }, { 9, 13 }, { 13, 14 }, { 14, 15 }, { 15, 16 },
-    { 13, 17 }, { 17, 18 }, { 18, 19 }, { 19, 20 }, { 0, 17 }
+// From the wrist to the tip of each finger
+inline constexpr int fingers[][5] {
+    { 0, 1, 2, 3, 4 }, { 0, 5, 6, 7, 8 }, { 0, 9, 10, 11, 12 }, { 0, 13, 14, 15, 16 }, { 0, 17, 18, 19, 20 }
 };
 
 inline constexpr int bodyLines[][2] {
@@ -16,7 +15,7 @@ inline constexpr int bodyLines[][2] {
     { 30, 32 }, { 27, 31 }, { 28, 32 }
 };
 
-// Lips, eyes, eyebrows, irises and the outline of the face
+// Lips, eyes, eyebrows, irises, nose and the outline of the face
 inline constexpr int faceLines[][2] {
     { 61, 146 }, { 146, 91 }, { 91, 181 }, { 181, 84 }, { 84, 17 }, { 17, 314 }, { 314, 405 }, { 405, 321 },
     { 321, 375 }, { 375, 291 }, { 61, 185 }, { 185, 40 }, { 40, 39 }, { 39, 37 }, { 37, 0 }, { 0, 267 },
@@ -34,5 +33,6 @@ inline constexpr int faceLines[][2] {
     { 454, 323 }, { 323, 361 }, { 361, 288 }, { 288, 397 }, { 397, 365 }, { 365, 379 }, { 379, 378 }, { 378, 400 },
     { 400, 377 }, { 377, 152 }, { 152, 148 }, { 148, 176 }, { 176, 149 }, { 149, 150 }, { 150, 136 }, { 136, 172 },
     { 172, 58 }, { 58, 132 }, { 132, 93 }, { 93, 234 }, { 234, 127 }, { 127, 162 }, { 162, 21 }, { 21, 54 },
-    { 54, 103 }, { 103, 67 }, { 67, 109 }, { 109, 10 }
+    { 54, 103 }, { 103, 67 }, { 67, 109 }, { 109, 10 },
+    { 168, 6 }, { 6, 197 }, { 197, 195 }, { 195, 5 }, { 5, 4 }, { 4, 1 }, { 98, 97 }, { 97, 2 }, { 2, 326 }, { 326, 327 }
 };

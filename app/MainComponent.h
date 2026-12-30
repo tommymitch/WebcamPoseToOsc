@@ -2,6 +2,7 @@
 
 #include "CameraView.h"
 #include "OscPanel.h"
+#include "Style.h"
 #include "camera/CameraInput.h"
 #include "osc/OscOutput.h"
 #include "models/BundledTrackers.h"
@@ -41,6 +42,7 @@ private:
     void timerCallback() override;
 
     juce::PropertiesFile& settings;
+    Style style;  // before the components, which use it
 
     juce::Label cameraLabel { {}, "Camera" }, handsLabel { {}, "Max hands" }, smoothingLabel { {}, "Smoothing" };
     juce::Label hostLabel { {}, "Send to" }, portLabel { {}, "Port" }, formatLabel { {}, "Format" };

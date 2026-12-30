@@ -1,11 +1,14 @@
 #include "MainComponent.h"
 
-#include "AppImages.h"
+#include "AppAssets.h"
 
 MainComponent::MainComponent (juce::PropertiesFile& settingsToUse)
     : settings (settingsToUse),
       oscPanel (settings.containsKey ("messages") ? wpo::OscSelection::fromString (settings.getValue ("messages")) : wpo::OscSelection())
 {
+    juce::LookAndFeel::setDefaultLookAndFeel (&style);
+    statusLabel.setColour (juce::Label::textColourId, Style::paleGrey);
+
     for (auto* label : { &cameraLabel, &handsLabel, &smoothingLabel, &hostLabel, &portLabel, &formatLabel })
     {
         label->setJustificationType (juce::Justification::centredRight);
@@ -93,7 +96,7 @@ MainComponent::MainComponent (juce::PropertiesFile& settingsToUse)
         }
     };
 
-    logoButton.setImages (juce::Drawable::createFromImageData (AppImages::micalab_svg, AppImages::micalab_svgSize).get());
+    logoButton.setImages (juce::Drawable::createFromImageData (AppAssets::micalab_svg, AppAssets::micalab_svgSize).get());
     logoButton.setEdgeIndent (0);
     logoButton.setTooltip ("Open micalab.org");
     logoButton.setMouseCursor (juce::MouseCursor::PointingHandCursor);
@@ -144,7 +147,10 @@ MainComponent::MainComponent (juce::PropertiesFile& settingsToUse)
     startTimer (1000);
 }
 
-MainComponent::~MainComponent() = default;
+MainComponent::~MainComponent()
+{
+    juce::LookAndFeel::setDefaultLookAndFeel (nullptr);
+}
 
 std::unique_ptr<wpo::Tracker> MainComponent::makeTracker (wpo::TrackingKind kind)
 {
