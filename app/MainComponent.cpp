@@ -3,7 +3,8 @@
 #include "AppImages.h"
 
 MainComponent::MainComponent (juce::PropertiesFile& settingsToUse)
-    : settings (settingsToUse)
+    : settings (settingsToUse),
+      oscPanel (settings.containsKey ("messages") ? wpo::OscSelection::fromString (settings.getValue ("messages")) : wpo::OscSelection())
 {
     for (auto* label : { &cameraLabel, &handsLabel, &smoothingLabel, &hostLabel, &portLabel, &formatLabel })
     {
@@ -14,6 +15,22 @@ MainComponent::MainComponent (juce::PropertiesFile& settingsToUse)
     for (auto* component : std::initializer_list<juce::Component*> { &cameraBox, &handsBox, &formatBox, &smoothingSlider, &hostEditor,
                                                                      &portEditor, &mirrorButton, &statusLabel, &cameraView })
         addAndMakeVisible (component);
+
+    oscPanel.onChange = [this] (const wpo::OscSelection& selection)
+    {
+        settings.setValue ("messages", selection.toString());
+        osc.setSelection (selection);
+    };
+    osc.setSelection (oscPanel.getSelection());
+    addChildComponent (oscPanel);
+
+    panelButton.setClickingTogglesState (true);
+    panelButton.onClick = [this]
+    {
+        oscPanel.setVisible (panelButton.getToggleState());
+        resized();
+    };
+    addAndMakeVisible (panelButton);
 
     for (int i = 1; i <= wpo::HandTracker::maxHands; ++i)
         handsBox.addItem (juce::String (i), i);
@@ -33,6 +50,7 @@ MainComponent::MainComponent (juce::PropertiesFile& settingsToUse)
     {
         settings.setValue ("format", formatBox.getSelectedId());
         osc.setFormat (formatBox.getSelectedId() == 2 ? wpo::OscOutput::Format::mediapipe2osc : wpo::OscOutput::Format::standard);
+        oscPanel.setHandsFixed (formatBox.getSelectedId() == 2);
     };
     formatBox.setSelectedId (settings.getIntValue ("format", 1) == 2 ? 2 : 1, juce::sendNotificationSync);
 
@@ -193,6 +211,7 @@ void MainComponent::updateTracker (TrackerSlot& slot)
 
     worker.reset();  // waits for its last frame, so not while holding the lock
     cameraView.clear (slot.kind);
+    oscPanel.setTrackingOn (slot.kind, slot.worker != nullptr);
     setSmoothing();
 }
 
@@ -297,7 +316,13 @@ void MainComponent::resized()
     smoothingLabel.setBounds (row.removeFromLeft (95));
     smoothingSlider.setBounds (row.removeFromLeft (150));
 
-    statusLabel.setBounds (area.removeFromBottom (24));
+    row = area.removeFromBottom (30).withTrimmedTop (4);
+    panelButton.setBounds (row.removeFromRight (180));
+    statusLabel.setBounds (row);
     area.removeFromTop (8);
+
+    if (oscPanel.isVisible())
+        oscPanel.setBounds (area.removeFromRight (320).withTrimmedLeft (8));
+
     cameraView.setBounds (area);
 }

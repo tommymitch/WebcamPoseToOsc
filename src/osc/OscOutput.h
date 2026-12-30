@@ -1,5 +1,6 @@
 #pragma once
 
+#include "OscItems.h"
 #include "tracking/Types.h"
 
 #include <juce_osc/juce_osc.h>
@@ -25,13 +26,17 @@ public:
 
     void setFormat (Format newFormat);
 
+    /** Chooses the messages to send. In the mediapipe2osc format it does not affect hands. */
+    void setSelection (const OscSelection& newSelection);
+
     /** Flips x, so that it follows a mirror image. */
     void setMirrored (bool shouldBeMirrored);
 
     /** Returns false if anything could not be sent. */
     bool send (const TrackingResult& result);
 
-    static std::vector<juce::OSCMessage> makeMessages (const TrackingResult& result, Format format, bool mirrored);
+    static std::vector<juce::OSCMessage> makeMessages (const TrackingResult& result, Format format, bool mirrored,
+                                                      const OscSelection& selection = {});
 
 private:
     juce::CriticalSection lock;
@@ -39,6 +44,7 @@ private:
     bool connected = false;
     Format format = Format::standard;
     bool mirrored = true;
+    OscSelection selection;
 };
 
 }  // namespace wpo

@@ -107,6 +107,61 @@ struct OscTests final : juce::UnitTest
             expectEquals (messages[2].size(), 52);
         }
 
+        beginTest ("Only what is chosen is sent, and single values match the long lists");
+        {
+            for (int i = 0; i < numFaceLandmarks; ++i)
+                face.face->landmarks[(size_t) i].x = (float) i;
+
+            for (int i = 0; i < numExpressions; ++i)
+                face.face->expressions[(size_t) i] = (float) i;
+
+            for (int i = 0; i < numHandLandmarks; ++i)
+                result.hands[0].landmarks[(size_t) i].x = (float) i;
+
+            auto messages = OscOutput::makeMessages (face, OscOutput::Format::standard, false,
+                                                     OscSelection::fromString ("/face/expression/mouthSmileLeft /face/chin /no/such/thing"));
+            expectEquals ((int) messages.size(), 2);
+            expect (messages[0].getAddressPattern().toString() == "/face/chin");
+            expectEquals (messages[0].size(), 3);
+            expectEquals (messages[0][0].getFloat32(), 152.0f);
+            expect (messages[1].getAddressPattern().toString() == "/face/expression/mouthSmileLeft");
+            expectEquals (messages[1].size(), 1);
+            expectEquals (messages[1][0].getFloat32(), 44.0f);
+
+            const auto tips = OscSelection::fromString ("/hand/left/index/tip /hand/right/index/tip /hand/right/pinky/tip");
+            messages = OscOutput::makeMessages (result, OscOutput::Format::standard, true, tips);
+            expectEquals ((int) messages.size(), 2);
+            expect (messages[0].getAddressPattern().toString() == "/hand/right/index/tip");
+            expectEquals (messages[0][0].getFloat32(), 1.0f - 8.0f);
+            expectEquals (messages[1][0].getFloat32(), 1.0f - 20.0f);
+
+            messages = OscOutput::makeMessages (result, OscOutput::Format::mediapipe2osc, true, tips);
+            expectEquals ((int) messages.size(), 1);
+            expectEquals (messages[0].size(), 63);
+            expect (OscOutput::makeMessages (face, OscOutput::Format::standard, true, OscSelection::fromString ({})).empty());
+        }
+
+        beginTest ("Every address is valid and unique, and choices survive being saved");
+        {
+            juce::StringArray addresses;
+            OscSelection all;
+
+            for (size_t i = 0; i < getOscItems().size(); ++i)
+            {
+                juce::OSCAddress { getOscItems()[i].address };  // throws if not valid
+                addresses.addIfNotAlreadyThere (getOscItems()[i].address);
+                all.set (i, true);
+            }
+
+            expectEquals (addresses.size(), (int) getOscItems().size());
+            expect (all.toString() == addresses.joinIntoString (" "));
+            expect (OscSelection::fromString (all.toString()).toString() == all.toString());
+            expect (OscSelection().toString() == "/hand/left/present /hand/left/landmarks /hand/left/gesture "
+                                                 "/hand/right/present /hand/right/landmarks /hand/right/gesture "
+                                                 "/body/present /body/landmarks /body/visibility "
+                                                 "/face/present /face/landmarks /face/expressions");
+        }
+
         beginTest ("Even the largest message arrives over UDP");
         {
             juce::DatagramSocket socket;

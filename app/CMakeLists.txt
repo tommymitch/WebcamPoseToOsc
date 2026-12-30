@@ -9,7 +9,8 @@ juce_add_binary_data(wpo_app_images NAMESPACE AppImages HEADER_NAME "AppImages.h
 target_sources(WebcamPoseToOsc PRIVATE
     Main.cpp
     MainComponent.cpp
-    CameraView.cpp)
+    CameraView.cpp
+    OscPanel.cpp)
 
 target_compile_definitions(WebcamPoseToOsc PRIVATE
     JUCE_WEB_BROWSER=0

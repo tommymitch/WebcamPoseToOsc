@@ -54,7 +54,7 @@ target_link_libraries(wpo_models INTERFACE wpo_tracking)
 set(_wpo_src "${CMAKE_CURRENT_SOURCE_DIR}/src")
 
 add_library(wpo_osc INTERFACE)
-target_sources(wpo_osc INTERFACE "${_wpo_src}/osc/OscOutput.cpp")
+target_sources(wpo_osc INTERFACE "${_wpo_src}/osc/OscItems.cpp" "${_wpo_src}/osc/OscOutput.cpp")
 target_link_libraries(wpo_osc INTERFACE wpo_tracking juce::juce_osc)
 
 add_library(wpo_camera INTERFACE)

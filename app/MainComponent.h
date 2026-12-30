@@ -1,6 +1,7 @@
 #pragma once
 
 #include "CameraView.h"
+#include "OscPanel.h"
 #include "camera/CameraInput.h"
 #include "osc/OscOutput.h"
 #include "models/BundledTrackers.h"
@@ -51,6 +52,8 @@ private:
     juce::DrawableButton logoButton { "mica lab", juce::DrawableButton::ImageFitted };
     juce::TooltipWindow tooltips { this };
     CameraView cameraView;
+    juce::TextButton panelButton { "Choose what to send..." };
+    OscPanel oscPanel;
 
     std::vector<wpo::CameraInput::Device> cameras;
     juce::String oscStatus;

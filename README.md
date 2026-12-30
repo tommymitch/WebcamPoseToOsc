@@ -28,6 +28,7 @@ The Windows build has not been tested yet.
 | *Mirror* | flips the picture and `x`, like a mirror |
 | *Send to*, *Port* | where the OSC messages go |
 | *Format* | which [messages](#osc-dictionary) are sent |
+| *Choose what to send...* | opens a list for picking [single points and expressions](#choosing-what-is-sent) |
 | *Smoothing* | steadies the landmarks; turn it down for the quickest response |
 
 In the picture, nearer landmarks are drawn larger and more solid.
@@ -38,7 +39,7 @@ Messages go to `127.0.0.1` port `8000` over UDP unless you change it. `left` and
 
 ### Standard format
 
-Sent for every tracked camera frame. Hands, body and face are sent separately, each as soon as it is ready.
+These are sent for every tracked camera frame, unless you [choose otherwise](#choosing-what-is-sent). Hands, body and face are sent separately, each as soon as it is ready.
 
 | Address | Arguments |
 |---|---|
@@ -54,9 +55,26 @@ Sent for every tracked camera frame. Hands, body and face are sent separately, e
 
 Everything but `present` is only sent for what is visible. There is at most one hand per side, one body and one face. The gestures are `None`, `Closed_Fist`, `Open_Palm`, `Pointing_Up`, `Thumb_Down`, `Thumb_Up`, `Victory` and `ILoveYou`.
 
+### Choosing what is sent
+
+*Choose what to send...* opens a searchable list. Untick what you don't need, and tick single points or expressions to get each one in a message of its own. The app remembers your choice.
+
+| Address | Arguments |
+|---|---|
+| `/hand/left/wrist`, `/hand/right/wrist` | x, y, z |
+| `/hand/right/index/tip` and so on | x, y, z of one joint: `left` or `right`, then `thumb`, `index`, `middle`, `ring` or `pinky`, then the joint |
+| `/body/nose` | x, y, z |
+| `/body/left/wrist` and so on | x, y, z: `left` or `right`, then `eye_inner`, `eye`, `eye_outer`, `ear`, `mouth`, `shoulder`, `elbow`, `wrist`, `pinky`, `index`, `thumb`, `hip`, `knee`, `ankle`, `heel` or `toes` |
+| `/face/forehead`, `/face/nose`, `/face/chin`, `/face/lip/upper`, `/face/lip/lower`, `/face/left/mouth`, `/face/right/mouth`, `/face/left/iris`, `/face/right/iris`, `/face/left/eye_inner`, `/face/left/eye_outer`, `/face/right/eye_inner`, `/face/right/eye_outer` | x, y, z |
+| `/face/expression/mouthSmileLeft` and so on | float from 0 to 1, for any [expression](#face-expressions) but `_neutral` |
+
+The joints of a finger are `mcp`, `pip`, `dip` and `tip`, from the knuckle to the tip. Those of the thumb are `cmc`, `mcp`, `ip` and `tip`.
+
+Like the other messages, these are only sent for what is visible.
+
 ### mediapipe2osc format
 
-`/left` and `/right`, each with the same 63 floats, and nothing when no hand is visible. Body and face, which mediapipe2osc did not have, are sent as in the standard format. Patches made for mediapipe2osc should work unchanged; for the closest match, leave *Mirror* on and turn *Smoothing* down to zero.
+`/left` and `/right`, each with the same 63 floats, and nothing when no hand is visible. What you choose to send does not affect hands in this format. Body and face, which mediapipe2osc did not have, are sent as in the standard format. Patches made for mediapipe2osc should work unchanged; for the closest match, leave *Mirror* on and turn *Smoothing* down to zero.
 
 ### Reading the landmarks
 
