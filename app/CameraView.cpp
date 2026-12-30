@@ -15,11 +15,10 @@ struct Points
     float size = 0.0f;            // of the whole, on screen
 };
 
-/** Depth is measured against the size of what is tracked, so that it looks the same at
-    any distance from the camera. `neutral` is the nearness of the reference point: the
-    wrist, the hips or the middle of the head. */
+/** The nearest landmark gets a nearness of 1 and the farthest 0, with the rest in between
+    according to their depth. */
 Points makePoints (std::span<const wpo::Landmark> landmarks, juce::Rectangle<int> imageSize,
-                   const juce::AffineTransform& toView, float neutral)
+                   const juce::AffineTransform& toView)
 {
     const auto width = (float) imageSize.getWidth(), height = (float) imageSize.getHeight();
     auto low = landmarks[0], high = low;
@@ -32,13 +31,19 @@ Points makePoints (std::span<const wpo::Landmark> landmarks, juce::Rectangle<int
 
     // z is on the same scale as x.
     const float size = juce::jmax ((high.x - low.x) * width, (high.y - low.y) * height, (high.z - low.z) * width, 1.0f);
+
+    // Something almost flat, like an open hand facing the camera, uses only part of the
+    // range. Otherwise tiny differences in depth would look large.
+    const float range = juce::jmax ((high.z - low.z) * width, 0.25f * size);
+    const float middle = 0.5f * (low.z + high.z);
+
     Points points;
     points.size = size * std::sqrt (std::abs (toView.getDeterminant()));
 
     for (const auto& p : landmarks)
     {
         points.positions.push_back (juce::Point<float> (p.x * width, p.y * height).transformedBy (toView));
-        points.nearness.push_back (juce::jlimit (0.0f, 1.0f, neutral - 1.7f * p.z * width / size));
+        points.nearness.push_back (juce::jlimit (0.0f, 1.0f, 0.5f + (middle - p.z) * width / range));
     }
 
     return points;
@@ -61,11 +66,11 @@ void drawLines (juce::Graphics& g, juce::Colour colour, const int (&lines)[numLi
     }
 }
 
-/** Nearer landmarks are larger and more solid, and drawn over farther ones. All of them
-    shrink if the whole is small on screen, so that they don't cover each other. */
+/** Nearer landmarks are larger and more solid, and drawn over farther ones. The smallest
+    and largest diameters are fractions of the size of the whole on screen, so the dots keep
+    their proportions at any distance from the camera. */
 void drawDots (juce::Graphics& g, const Points& points, float smallest, float largest, std::span<const float> opacity = {})
 {
-    const float scale = juce::jmin (1.0f, points.size / 200.0f);
     std::vector<size_t> order (points.positions.size());
     std::iota (order.begin(), order.end(), (size_t) 0);
     std::sort (order.begin(), order.end(), [&points] (size_t a, size_t b) { return points.nearness[a] < points.nearness[b]; });
@@ -73,8 +78,8 @@ void drawDots (juce::Graphics& g, const Points& points, float smallest, float la
     for (const auto i : order)
     {
         const float amount = points.nearness[i];
-        const float diameter = juce::jmax (1.0f, scale * juce::jmap (amount, smallest, largest));
-        g.setColour (juce::Colours::white.withAlpha (juce::jmap (amount, 0.2f, 1.0f) * (opacity.empty() ? 1.0f : opacity[i])));
+        const float diameter = juce::jmax (1.0f, points.size * juce::jmap (amount, smallest, largest));
+        g.setColour (juce::Colours::white.withAlpha (juce::jmap (amount, 0.35f, 1.0f) * (opacity.empty() ? 1.0f : opacity[i])));
         g.fillEllipse (juce::Rectangle<float> (diameter, diameter).withCentre (points.positions[i]));
     }
 }
@@ -197,9 +202,9 @@ void CameraView::paint (juce::Graphics& g)
 
 void CameraView::drawHand (juce::Graphics& g, const wpo::TrackedHand& hand, const juce::AffineTransform& toView) const
 {
-    const auto points = makePoints (hand.landmarks, contents.image.getBounds(), toView, 0.3f);
+    const auto points = makePoints (hand.landmarks, contents.image.getBounds(), toView);
     drawLines (g, hand.isRight ? juce::Colours::orange : juce::Colours::deepskyblue, handLines, points, 3.0f);
-    drawDots (g, points, 4.0f, 20.0f);
+    drawDots (g, points, 0.035f, 0.09f);
 
     auto label = juce::String (hand.isRight ? "Right" : "Left");
 
@@ -213,14 +218,14 @@ void CameraView::drawHand (juce::Graphics& g, const wpo::TrackedHand& hand, cons
 
 void CameraView::drawBody (juce::Graphics& g, const wpo::TrackedBody& body, const juce::AffineTransform& toView) const
 {
-    const auto points = makePoints (body.landmarks, contents.image.getBounds(), toView, 0.3f);
+    const auto points = makePoints (body.landmarks, contents.image.getBounds(), toView);
     drawLines (g, juce::Colours::limegreen, bodyLines, points, 3.0f, body.visibility);
-    drawDots (g, points, 3.0f, 11.0f, body.visibility);
+    drawDots (g, points, 0.006f, 0.014f, body.visibility);
 }
 
 void CameraView::drawFace (juce::Graphics& g, const wpo::TrackedFace& face, const juce::AffineTransform& toView) const
 {
-    const auto points = makePoints (face.landmarks, contents.image.getBounds(), toView, 0.5f);
+    const auto points = makePoints (face.landmarks, contents.image.getBounds(), toView);
     drawLines (g, juce::Colours::violet, faceLines, points, 1.5f);
-    drawDots (g, points, 1.0f, 4.0f);
+    drawDots (g, points, 0.004f, 0.016f);
 }
