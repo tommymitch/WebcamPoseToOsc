@@ -1,5 +1,6 @@
 #pragma once
 
+#include "OneEuroFilter.h"
 #include "Types.h"
 
 #include <atomic>
@@ -9,9 +10,7 @@
 namespace wpo
 {
 
-/** Steadies landmarks with a One Euro filter: strong smoothing when still, where
-    jitter shows, and little when moving fast, where lag shows.
-    See Casiez et al., "1 Euro Filter", CHI 2012. */
+/** Steadies landmarks, each value with its own One Euro filter. */
 class LandmarkSmoother
 {
 public:
@@ -21,15 +20,10 @@ public:
     void process (TrackingResult& result, double timeSeconds);
 
 private:
-    struct Channel
-    {
-        float value = 0.0f, speed = 0.0f;
-    };
-
     struct State
     {
         double timeSeconds = 0.0;
-        std::vector<Channel> channels;  // three per landmark
+        std::vector<OneEuroFilter> filters;  // three per landmark
     };
 
     void smooth (std::span<Landmark> landmarks, State& state, double timeSeconds, float minCutoff) const;

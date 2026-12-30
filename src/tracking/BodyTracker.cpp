@@ -15,6 +15,9 @@ constexpr int heatmapRadius = 3;
 constexpr float minHeatmapConfidence = 0.5f;
 constexpr float minPresence = 0.5f;
 
+// As in MediaPipe, with speed in region sizes per second.
+constexpr float regionMinCutoffHz = 0.01f, regionCutoffPerSpeed = 10.0f;
+
 // Helper landmarks: the middle of the hips, and a point as far from it as a circle
 // around the whole body.
 constexpr std::size_t bodyCentre = 33, bodyEdge = 34;
@@ -86,8 +89,29 @@ std::optional<TrackedBody> BodyTracker::track (const Frame& frame)
         body.visibility[i] = sigmoid (raw[i * valuesPerLandmark + 3]);
     }
 
-    region = regionAround (position (bodyCentre), position (bodyEdge));
+    updateRegion (position (bodyCentre), position (bodyEdge), frame.timeSeconds);
     return body;
+}
+
+void BodyTracker::updateRegion (Vec2 centre, Vec2 edge, double timeSeconds)
+{
+    const bool isNew = regionTime < 0.0;
+    const auto seconds = static_cast<float> (timeSeconds - regionTime);
+    const OneEuroFilter::Settings settings { regionMinCutoffHz, regionCutoffPerSpeed / region->size };
+    regionTime = timeSeconds;
+    std::size_t i = 0;
+
+    for (float* value : { &centre.x, &centre.y, &edge.x, &edge.y })
+    {
+        auto& filter = regionFilters[i++];
+
+        if (isNew)
+            filter.reset (*value);
+        else
+            *value = filter.process (*value, seconds, settings);
+    }
+
+    region = regionAround (centre, edge);
 }
 
 Vec2 BodyTracker::refine (Vec2 point, std::size_t landmark) const

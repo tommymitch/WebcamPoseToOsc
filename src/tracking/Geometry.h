@@ -96,7 +96,8 @@ inline float sigmoid (float value)
 }
 
 /** Samples a transformed square of the frame into an interleaved RGB tensor, with
-    bilinear filtering. White is 1 and black is `low`, as is anything outside the frame. */
+    bilinear filtering, or by averaging when it shrinks. Averaging keeps the camera's noise
+    from making the landmarks jump. White is 1 and black is `low`, as is anything outside the frame. */
 inline void sampleToTensor (const Frame& frame, const Affine2D& destToSource, int destSize, float* dest, float low = 0.0f)
 {
     const auto channel = [&frame] (int x, int y, int offset) -> float
@@ -108,6 +109,42 @@ inline void sampleToTensor (const Frame& frame, const Affine2D& destToSource, in
     };
 
     const float scale = (1.0f - low) / 255.0f;
+
+    // Frame pixels per tensor pixel, along one side.
+    const float shrink = std::sqrt (std::abs (destToSource.m00 * destToSource.m11 - destToSource.m01 * destToSource.m10));
+
+    if (const int samples = std::clamp (static_cast<int> (std::lround (shrink)), 1, 4); samples > 1)
+    {
+        const float step = 1.0f / static_cast<float> (samples);
+        const float averageScale = scale * step * step;
+
+        for (int y = 0; y < destSize; ++y)
+        {
+            for (int x = 0; x < destSize; ++x)
+            {
+                int sum[3] {};
+
+                for (int i = 0; i < samples * samples; ++i)
+                {
+                    const auto p = destToSource.transform ({ static_cast<float> (x) + (static_cast<float> (i % samples) + 0.5f) * step,
+                                                             static_cast<float> (y) + (static_cast<float> (i / samples) + 0.5f) * step });
+
+                    if (p.x < 0.0f || p.y < 0.0f || p.x >= static_cast<float> (frame.width) || p.y >= static_cast<float> (frame.height))
+                        continue;
+
+                    const auto* pixel = frame.pixels + static_cast<std::ptrdiff_t> (p.y) * frame.stride + static_cast<std::ptrdiff_t> (p.x) * 4;
+
+                    for (int c = 0; c < 3; ++c)
+                        sum[c] += pixel[2 - c];  // BGRA -> RGB
+                }
+
+                for (const int total : sum)
+                    *dest++ = low + static_cast<float> (total) * averageScale;
+            }
+        }
+
+        return;
+    }
 
     for (int y = 0; y < destSize; ++y)
     {

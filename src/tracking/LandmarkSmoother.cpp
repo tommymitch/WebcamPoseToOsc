@@ -2,7 +2,6 @@
 
 #include <algorithm>
 #include <cmath>
-#include <numbers>
 
 namespace wpo
 {
@@ -10,14 +9,7 @@ namespace wpo
 namespace
 {
 constexpr float lightestCutoffHz = 10.0f, strongestCutoffHz = 0.5f;
-constexpr float speedCutoffHz = 1.0f;
 constexpr float cutoffPerSpeed = 10.0f;  // Hz per image width per second
-
-float smoothingFactor (float cutoffHz, float seconds)
-{
-    const float r = 2.0f * std::numbers::pi_v<float> * cutoffHz * seconds;
-    return r / (r + 1.0f);
-}
 }  // namespace
 
 void LandmarkSmoother::process (TrackingResult& result, double timeSeconds)
@@ -57,30 +49,22 @@ void LandmarkSmoother::process (TrackingResult& result, double timeSeconds)
 
 void LandmarkSmoother::smooth (std::span<Landmark> landmarks, State& state, double timeSeconds, float minCutoff) const
 {
-    const bool isNew = state.channels.empty();
+    const bool isNew = state.filters.empty();
     const auto seconds = static_cast<float> (timeSeconds - state.timeSeconds);
     state.timeSeconds = timeSeconds;
-    state.channels.resize (landmarks.size() * 3);
-    auto channel = state.channels.begin();
+    state.filters.resize (landmarks.size() * 3);
+    auto filter = state.filters.begin();
 
     for (auto& landmark : landmarks)
     {
         for (float* value : { &landmark.x, &landmark.y, &landmark.z })
         {
             if (isNew)
-            {
-                *channel = { *value, 0.0f };
-            }
-            else if (seconds > 0.0f)
-            {
-                const float speed = (*value - channel->value) / seconds;
-                channel->speed += smoothingFactor (speedCutoffHz, seconds) * (speed - channel->speed);
-                const float cutoff = minCutoff + cutoffPerSpeed * std::abs (channel->speed);
-                channel->value += smoothingFactor (cutoff, seconds) * (*value - channel->value);
-            }
+                filter->reset (*value);
+            else
+                *value = filter->process (*value, seconds, { minCutoff, cutoffPerSpeed });
 
-            *value = channel->value;
-            ++channel;
+            ++filter;
         }
     }
 }
