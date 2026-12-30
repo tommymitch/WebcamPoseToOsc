@@ -1,5 +1,7 @@
 # WebcamPoseToOsc
 
+![The app tracking both hands, the body and the face of someone at a webcam](docs/images/demo.gif)
+
 Tracks your hands, body and face with a webcam and sends the landmarks as [Open Sound Control](https://en.wikipedia.org/wiki/Open_Sound_Control) (OSC), for Max/MSP, Pure Data, Python, Processing and anything else that speaks OSC. Each can be switched on or off while it runs.
 
 It is the successor to [mediapipe2osc](https://github.com/tommymitch/mediapipe2osc) and can send the same messages. It is a [JUCE](https://juce.com) app that runs Google's MediaPipe models on [ONNX Runtime](https://onnxruntime.ai). Video never leaves the computer.
