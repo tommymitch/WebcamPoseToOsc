@@ -1,6 +1,6 @@
 // Draws the hands, body and face that WebcamPoseToOsc sends. Nearer landmarks are larger. The
 // smallest and largest dots are fractions of the size of the hand, body or face.
-// Needs no libraries: the Osc tab does the receiving.
+// Understands both formats. Needs no libraries: the Osc tab does the receiving.
 
 final int PORT = 8000;
 
@@ -27,24 +27,25 @@ void draw() {
   drawLandmarks("/hand/left", color(0, 191, 255), HAND_LINES, 0.035, 0.09);
   drawLandmarks("/hand/right", color(255, 165, 0), HAND_LINES, 0.035, 0.09);
 
+  fill(255);
+  textSize(16);
+  text(osc.status(), 16, height - 16);
+
   Object[] smile = osc.get("/face/expressions");
 
-  if (isVisible("/face") && smile != null) {
-    fill(255);
-    textSize(16);
+  if (smile != null) {
     text("Smile " + nf((Float) smile[44], 1, 2), 16, 28);
   }
-}
-
-boolean isVisible(String thing) {
-  Object[] present = osc.get(thing + "/present");
-  return present != null && (Integer) present[0] == 1;
 }
 
 void drawLandmarks(String thing, int colour, int[][] lines, float smallest, float largest) {
   Object[] values = osc.get(thing + "/landmarks");
 
-  if (values == null || !isVisible(thing)) {
+  if (values == null) {
+    values = osc.get(thing.replace("/hand", ""));  // the mediapipe2osc format
+  }
+
+  if (values == null) {
     return;
   }
 

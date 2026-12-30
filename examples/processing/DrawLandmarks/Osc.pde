@@ -5,23 +5,44 @@ import java.nio.ByteBuffer;
 import java.util.concurrent.ConcurrentHashMap;
 
 class Osc extends Thread {
+  final int TOO_OLD = 300;  // milliseconds
+
   final ConcurrentHashMap<String, Object[]> latest = new ConcurrentHashMap<String, Object[]>();
+  final ConcurrentHashMap<String, Integer> times = new ConcurrentHashMap<String, Integer>();
+  final int port;
   DatagramSocket socket;
+  volatile int lastTime = -TOO_OLD;
 
   Osc(int port) {
+    this.port = port;
+
     try {
       socket = new DatagramSocket(port);
       setDaemon(true);
       start();
       println("Listening on port " + port);
     } catch (SocketException e) {
-      println("Could not open port " + port + ". Is another program using it?");
+      println(status());
     }
   }
 
-  // The values that last came with an address, or null if there were none yet
+  // The latest values for an address, or null if none came lately. Nothing is sent for a hand,
+  // body or face that isn't visible.
   Object[] get(String address) {
-    return latest.get(address);
+    Integer time = times.get(address);
+    return time != null && millis() - time < TOO_OLD ? latest.get(address) : null;
+  }
+
+  String status() {
+    if (socket == null) {
+      return "Port " + port + " is taken. Close the other program that uses it, then run this again.";
+    }
+
+    if (millis() - lastTime < 1000) {
+      return "Receiving on port " + port;
+    }
+
+    return "Nothing is arriving on port " + port + ". Is WebcamPoseToOsc running, with something to track?";
   }
 
   void run() {
@@ -49,6 +70,8 @@ class Osc extends Thread {
     }
 
     latest.put(address, values);
+    times.put(address, millis());
+    lastTime = millis();
   }
 
   // Ends with a zero, then is padded to a multiple of four bytes

@@ -1,8 +1,10 @@
 # Examples
 
-Start WebcamPoseToOsc first. The examples work with its default settings: *Format* set to *Standard*, port 8000. Switch on *Body* and *Face* for the examples that use them.
+Start WebcamPoseToOsc first, with *Port* set to 8000. The drawings and theremins work with both settings of *Format*. Gestures, body and face need *Standard*, with *Body* and *Face* switched on.
 
 Only one program can use a port at a time. To run two examples at once, or if nothing arrives because something else is using port 8000, change the port in both the app and the example.
+
+If an example does nothing, check *Format*, and *Choose what to send...*: press *Defaults* there to send everything the examples need.
 
 ## Max
 
@@ -13,11 +15,19 @@ Open [`max/WebcamPoseToOsc.maxpat`](max/WebcamPoseToOsc.maxpat). It draws the la
 3. a smile and an open jaw, as values from 0 to 1
 4. the position of your left wrist, from body tracking
 
-Keep `draw_landmarks.js` in the same folder. The drawing also understands the mediapipe2osc format.
+Keep `draw_landmarks.js` in the same folder.
+
+## Pure Data
+
+Open [`pd/WebcamPoseToOsc.pd`](pd/WebcamPoseToOsc.pd). It has the same four parts as the Max patch, without the drawing, and needs no externals. Switch on *DSP* in the main window to hear the theremin.
+
+## SuperCollider
+
+Open [`supercollider/theremin.scd`](supercollider/theremin.scd), click inside the outer brackets and press Cmd-Return (Ctrl-Return on Windows and Linux). Your right index fingertip plays a theremin, a smile adds vibrato and gestures play drum sounds. Press Cmd-. (Ctrl-.) to stop.
 
 ## Processing
 
-[`processing/DrawLandmarks`](processing/DrawLandmarks) draws hands, body and face. It needs no libraries: copy the `Osc` tab into your own sketch to receive messages there.
+[`processing/DrawLandmarks`](processing/DrawLandmarks) draws hands, body and face, and says at the bottom of the window whether anything is arriving. It needs no libraries: copy the `Osc` tab into your own sketch to receive messages there.
 
 ## Python
 

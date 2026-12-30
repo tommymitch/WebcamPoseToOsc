@@ -69,6 +69,10 @@ dispatcher = Dispatcher()
 for address in {control[0] for control in CONTROLS}:
     dispatcher.map(address, send_controls)
 
+# The mediapipe2osc format sends hands without gestures.
+dispatcher.map("/left", lambda address, *values: send_controls("/hand/left/landmarks", *values))
+dispatcher.map("/right", lambda address, *values: send_controls("/hand/right/landmarks", *values))
+
 dispatcher.map("/hand/right/gesture", lambda address, gesture, score: play(NOTES.get(gesture)))
 dispatcher.map("/hand/right/present", lambda address, present: None if present else play(None))
 

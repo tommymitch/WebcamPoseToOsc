@@ -47,7 +47,7 @@
       900,
       20
      ],
-     "text": "Start the WebcamPoseToOsc app with Hands, Body and Face switched on and Format set to Standard. Its default messages are all this patch needs."
+     "text": "Start the WebcamPoseToOsc app first. The drawing and part 1 work with both of its formats. Parts 2 to 4 need Format set to Standard, with Body and Face switched on."
     }
    },
    {
@@ -106,16 +106,17 @@
     "box": {
      "id": "route",
      "maxclass": "newobj",
-     "numinlets": 6,
-     "numoutlets": 6,
+     "numinlets": 7,
+     "numoutlets": 7,
      "patching_rect": [
       450,
       110,
       560,
       22
      ],
-     "text": "route /hand/right/present /hand/right/landmarks /hand/right/gesture /face/expressions /body/landmarks",
+     "text": "route /hand/right/present /hand/right/landmarks /hand/right/gesture /face/expressions /body/landmarks /right",
      "outlettype": [
+      "",
       "",
       "",
       "",
@@ -159,6 +160,26 @@
    },
    {
     "box": {
+     "id": "tb",
+     "maxclass": "newobj",
+     "numinlets": 1,
+     "numoutlets": 3,
+     "patching_rect": [
+      540,
+      210,
+      50,
+      22
+     ],
+     "text": "t l b 1",
+     "outlettype": [
+      "",
+      "",
+      ""
+     ]
+    }
+   },
+   {
+    "box": {
      "id": "s24",
      "maxclass": "newobj",
      "numinlets": 2,
@@ -172,6 +193,42 @@
      "text": "zl slice 24",
      "outlettype": [
       "",
+      ""
+     ]
+    }
+   },
+   {
+    "box": {
+     "id": "del",
+     "maxclass": "newobj",
+     "numinlets": 2,
+     "numoutlets": 1,
+     "patching_rect": [
+      720,
+      300,
+      64,
+      22
+     ],
+     "text": "delay 300",
+     "outlettype": [
+      ""
+     ]
+    }
+   },
+   {
+    "box": {
+     "id": "off",
+     "maxclass": "message",
+     "numinlets": 2,
+     "numoutlets": 1,
+     "patching_rect": [
+      720,
+      328,
+      24,
+      22
+     ],
+     "text": "0",
+     "outlettype": [
       ""
      ]
     }
@@ -236,21 +293,17 @@
    },
    {
     "box": {
-     "id": "lx",
-     "maxclass": "newobj",
-     "numinlets": 2,
-     "numoutlets": 2,
+     "id": "labelx",
+     "maxclass": "comment",
+     "numinlets": 1,
+     "numoutlets": 0,
      "patching_rect": [
       450,
-      426,
-      42,
-      22
+      318,
+      30,
+      20
      ],
-     "text": "line~",
-     "outlettype": [
-      "",
-      ""
-     ]
+     "text": "x"
     }
    },
    {
@@ -274,21 +327,17 @@
    },
    {
     "box": {
-     "id": "ly",
-     "maxclass": "newobj",
-     "numinlets": 2,
-     "numoutlets": 2,
+     "id": "labely",
+     "maxclass": "comment",
+     "numinlets": 1,
+     "numoutlets": 0,
      "patching_rect": [
-      590,
-      426,
-      42,
-      22
+      516,
+      318,
+      30,
+      20
      ],
-     "text": "line~",
-     "outlettype": [
-      "",
-      ""
-     ]
+     "text": "y"
     }
    },
    {
@@ -312,7 +361,7 @@
    },
    {
     "box": {
-     "id": "lz",
+     "id": "labelz",
      "maxclass": "comment",
      "numinlets": 1,
      "numoutlets": 0,
@@ -375,6 +424,25 @@
      ],
      "text": "pack f 40",
      "outlettype": [
+      ""
+     ]
+    }
+   },
+   {
+    "box": {
+     "id": "lx",
+     "maxclass": "newobj",
+     "numinlets": 2,
+     "numoutlets": 2,
+     "patching_rect": [
+      450,
+      426,
+      42,
+      22
+     ],
+     "text": "line~",
+     "outlettype": [
+      "",
       ""
      ]
     }
@@ -453,6 +521,25 @@
    },
    {
     "box": {
+     "id": "ly",
+     "maxclass": "newobj",
+     "numinlets": 2,
+     "numoutlets": 2,
+     "patching_rect": [
+      590,
+      426,
+      42,
+      22
+     ],
+     "text": "line~",
+     "outlettype": [
+      "",
+      ""
+     ]
+    }
+   },
+   {
+    "box": {
      "id": "pp",
      "maxclass": "newobj",
      "numinlets": 2,
@@ -481,7 +568,7 @@
       90,
       34
      ],
-     "text": "silent without a hand"
+     "text": "quiet when the hand has gone"
     }
    },
    {
@@ -1419,7 +1506,55 @@
       1
      ],
      "destination": [
+      "tb",
+      0
+     ]
+    }
+   },
+   {
+    "patchline": {
+     "source": [
+      "route",
+      5
+     ],
+     "destination": [
+      "tb",
+      0
+     ]
+    }
+   },
+   {
+    "patchline": {
+     "source": [
+      "tb",
+      0
+     ],
+     "destination": [
       "s24",
+      0
+     ]
+    }
+   },
+   {
+    "patchline": {
+     "source": [
+      "tb",
+      1
+     ],
+     "destination": [
+      "del",
+      0
+     ]
+    }
+   },
+   {
+    "patchline": {
+     "source": [
+      "del",
+      0
+     ],
+     "destination": [
+      "off",
       0
      ]
     }
@@ -1595,7 +1730,19 @@
    {
     "patchline": {
      "source": [
-      "route",
+      "tb",
+      2
+     ],
+     "destination": [
+      "pp",
+      0
+     ]
+    }
+   },
+   {
+    "patchline": {
+     "source": [
+      "off",
       0
      ],
      "destination": [
