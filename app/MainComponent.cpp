@@ -75,7 +75,12 @@ MainComponent::MainComponent (juce::PropertiesFile& settingsToUse)
         }
     };
 
-    logo = juce::Drawable::createFromImageData (AppImages::micalab_svg, AppImages::micalab_svgSize);
+    logoButton.setImages (juce::Drawable::createFromImageData (AppImages::micalab_svg, AppImages::micalab_svgSize).get());
+    logoButton.setEdgeIndent (0);
+    logoButton.setTooltip ("Open micalab.org");
+    logoButton.setMouseCursor (juce::MouseCursor::PointingHandCursor);
+    logoButton.onClick = [] { juce::URL ("https://micalab.org").launchInDefaultBrowser(); };
+    addAndMakeVisible (logoButton);
 
     setSize (960, 640);
     cameraView.setMessage ("Starting the camera...");
@@ -259,15 +264,14 @@ void MainComponent::timerCallback()
 void MainComponent::paint (juce::Graphics& g)
 {
     g.fillAll (getLookAndFeel().findColour (juce::ResizableWindow::backgroundColourId));
-
-    // To the right of both rows of controls.
-    const auto area = getLocalBounds().reduced (8).withTrimmedLeft (800).withHeight (58);
-    logo->drawWithin (g, area.toFloat(), juce::RectanglePlacement::xRight | juce::RectanglePlacement::yMid, 1.0f);
 }
 
 void MainComponent::resized()
 {
     auto area = getLocalBounds().reduced (8);
+
+    // To the right of both rows of controls.
+    logoButton.setBounds (area.withHeight (58).removeFromRight (144).withSizeKeepingCentre (144, 32));
 
     auto row = area.removeFromTop (26);
     cameraLabel.setBounds (row.removeFromLeft (70));

@@ -48,7 +48,8 @@ private:
     juce::TextEditor hostEditor, portEditor;
     juce::ToggleButton mirrorButton { "Mirror" };
     juce::Label statusLabel;
-    std::unique_ptr<juce::Drawable> logo;
+    juce::DrawableButton logoButton { "mica lab", juce::DrawableButton::ImageFitted };
+    juce::TooltipWindow tooltips { this };
     CameraView cameraView;
 
     std::vector<wpo::CameraInput::Device> cameras;

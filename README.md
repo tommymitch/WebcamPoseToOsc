@@ -186,23 +186,19 @@ venv/bin/python scripts/convert_models.py build/converted-models
 
 ## Credits
 
-Developed by [Tom Mitchell](https://go.uwe.ac.uk/tom) ([@teamaxe](https://twitter.com/teamaxe)) at mica lab.
+Developed by [Tom Mitchell](https://go.uwe.ac.uk/tom) ([@teamaxe](https://twitter.com/teamaxe)) at [mica lab](https://micalab.org).
 
-This work was supported by UK Research and Innovation [grant number MR/X036103/1], through the Future Leaders Fellowship *Sensing Music Interactions from the Outside-In: Accessible Innovation Fusing Wearable Technology and Physical Prototyping*.
+This work was supported by UK Research and Innovation [grant number MR/X036103/1], through the [Future Leaders Fellowship](https://www.uwe.ac.uk/news/professor-tom-mitchell-awarded-future-leaders-fellowship) *Sensing Music Interactions from the Outside-In: Accessible Innovation Fusing Wearable Technology and Physical Prototyping*. Read more about the project, [Outside Interactions](https://micalab.org/projects/outside-in/).
 
 With further support from:
 
-- [Bristol and Bath Creative R+D (AHRC)](https://bristolbathcreative.org/)
+- [Bristol+Bath Creative R+D (AHRC)](https://bristolbathcreative.org/), through a fellowship in [Expanded Performance](https://bristolbathcreative.org/activities/expanded-performance) that led to mediapipe2osc: [read the article](https://bristolbathcreative.org/article/mediapipe-to-osc-camera-based-motion-tracking-for-expanded-performance)
 - [University of the West of England](https://uwe.ac.uk)
 - [MiMU Gloves Ltd](https://mimugloves.com/)
 
-<img src="docs/images/logos/mica-lab.png" alt="mica lab" height="34"/>
-<img src="docs/images/logos/ukri.png" alt="UK Research and Innovation" height="34"/>
-<img src="docs/images/logos/bbcrd.png" alt="Bristol and Bath Creative R+D" height="34"/>
-<img src="docs/images/logos/ctl.png" alt="Creative Technologies Lab" height="34"/>
-<img src="docs/images/logos/mimu.png" alt="MiMU Gloves" height="34"/>
-<img src="docs/images/logos/uwe.png" alt="UWE Bristol" height="34"/>
-<img src="docs/images/logos/mediapipe.png" alt="MediaPipe" height="34"/>
+<p><a href="https://micalab.org"><img src="docs/images/logos/mica-lab.png" alt="mica lab" height="34"/></a> &nbsp; <a href="https://www.ukri.org"><img src="docs/images/logos/ukri.png" alt="UK Research and Innovation" height="34"/></a> &nbsp; <a href="https://uwe.ac.uk"><img src="docs/images/logos/uwe.png" alt="UWE Bristol" height="34"/></a> &nbsp; <a href="https://bristolbathcreative.org/article/mediapipe-to-osc-camera-based-motion-tracking-for-expanded-performance"><img src="docs/images/logos/bbcrd.png" alt="Bristol+Bath Creative R+D" height="34"/></a></p>
+
+<p><a href="https://mimugloves.com/"><img src="docs/images/logos/mimu.png" alt="MiMU Gloves" height="34"/></a> &nbsp; <a href="https://www.uwe.ac.uk/research/centres-and-groups/ct-lab"><img src="docs/images/logos/ctl.png" alt="Creative Technologies Lab" height="34"/></a> &nbsp; <a href="https://github.com/google-ai-edge/mediapipe"><img src="docs/images/logos/mediapipe.png" alt="MediaPipe" height="34"/></a></p>
 
 It builds on Google's [MediaPipe](https://github.com/google-ai-edge/mediapipe) and on the [Real-Time Neural Inference Workshop](https://github.com/anira-project/realtime-inference-workshop) by the anira project.
 
