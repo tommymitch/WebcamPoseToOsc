@@ -278,7 +278,13 @@ void CameraView::drawHand (juce::Graphics& g, const wpo::TrackedHand& hand, cons
 
 void CameraView::drawBody (juce::Graphics& g, const wpo::TrackedBody& body, const juce::AffineTransform& toView) const
 {
-    const auto points = makePoints (body.landmarks, contents.image.getBounds(), toView);
+    auto points = makePoints (body.landmarks, contents.image.getBounds(), toView);
+
+    // Close to the camera, most of the body is outside the picture. The dots should not
+    // grow with the part that cannot be seen.
+    const float imageHeight = (float) contents.image.getHeight() * std::sqrt (std::abs (toView.getDeterminant()));
+    points.size = juce::jmin (points.size, imageHeight);
+
     auto opacity = body.visibility;
 
     // Leaves out the few points on the face and hands when those are tracked in detail.
@@ -290,7 +296,7 @@ void CameraView::drawBody (juce::Graphics& g, const wpo::TrackedBody& body, cons
             opacity[i] = 0.0f;
 
     drawLines (g, Style::body, bodyLines, points, 2.5f, opacity);
-    drawDots (g, points, 0.006f, 0.014f, opacity);
+    drawDots (g, points, 0.008f, 0.018f, opacity);
 }
 
 void CameraView::drawFace (juce::Graphics& g, const wpo::TrackedFace& face, const juce::AffineTransform& toView) const
