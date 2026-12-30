@@ -100,7 +100,7 @@ dispatcher.map("/hand/right/landmarks", hand)
 BlockingOSCUDPServer(("127.0.0.1", 8000), dispatcher).serve_forever()
 ```
 
-The [examples for mediapipe2osc](https://github.com/tommymitch/mediapipe2osc/tree/HEAD/oscexamples) are written for the mediapipe2osc format.
+There are more [examples](examples) for Max, Processing and Python, including a MIDI bridge and a way to record and replay a performance.
 
 ## Landmark numbers
 
