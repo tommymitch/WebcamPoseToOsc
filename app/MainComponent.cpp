@@ -1,5 +1,7 @@
 #include "MainComponent.h"
 
+#include "AppImages.h"
+
 MainComponent::MainComponent (juce::PropertiesFile& settingsToUse)
     : settings (settingsToUse)
 {
@@ -73,7 +75,9 @@ MainComponent::MainComponent (juce::PropertiesFile& settingsToUse)
         }
     };
 
-    setSize (900, 640);
+    logo = juce::Drawable::createFromImageData (AppImages::micalab_svg, AppImages::micalab_svgSize);
+
+    setSize (960, 640);
     cameraView.setMessage ("Starting the camera...");
 
     for (auto& slot : trackers)
@@ -255,6 +259,10 @@ void MainComponent::timerCallback()
 void MainComponent::paint (juce::Graphics& g)
 {
     g.fillAll (getLookAndFeel().findColour (juce::ResizableWindow::backgroundColourId));
+
+    // To the right of both rows of controls.
+    const auto area = getLocalBounds().reduced (8).withTrimmedLeft (800).withHeight (58);
+    logo->drawWithin (g, area.toFloat(), juce::RectanglePlacement::xRight | juce::RectanglePlacement::yMid, 1.0f);
 }
 
 void MainComponent::resized()

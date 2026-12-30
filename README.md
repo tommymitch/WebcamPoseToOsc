@@ -186,7 +186,7 @@ venv/bin/python scripts/convert_models.py build/converted-models
 
 ## Credits
 
-Developed by [Tom Mitchell](https://go.uwe.ac.uk/tom) ([@teamaxe](https://twitter.com/teamaxe)).
+Developed by [Tom Mitchell](https://go.uwe.ac.uk/tom) ([@teamaxe](https://twitter.com/teamaxe)) at mica lab.
 
 This work was supported by UK Research and Innovation [grant number MR/X036103/1], through the Future Leaders Fellowship *Sensing Music Interactions from the Outside-In: Accessible Innovation Fusing Wearable Technology and Physical Prototyping*.
 
@@ -196,6 +196,7 @@ With further support from:
 - [University of the West of England](https://uwe.ac.uk)
 - [MiMU Gloves Ltd](https://mimugloves.com/)
 
+<img src="docs/images/logos/mica-lab.png" alt="mica lab" height="34"/>
 <img src="docs/images/logos/ukri.png" alt="UK Research and Innovation" height="34"/>
 <img src="docs/images/logos/bbcrd.png" alt="Bristol and Bath Creative R+D" height="34"/>
 <img src="docs/images/logos/ctl.png" alt="Creative Technologies Lab" height="34"/>

@@ -48,6 +48,7 @@ private:
     juce::TextEditor hostEditor, portEditor;
     juce::ToggleButton mirrorButton { "Mirror" };
     juce::Label statusLabel;
+    std::unique_ptr<juce::Drawable> logo;
     CameraView cameraView;
 
     std::vector<wpo::CameraInput::Device> cameras;

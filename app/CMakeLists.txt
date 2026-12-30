@@ -4,6 +4,8 @@ juce_add_gui_app(WebcamPoseToOsc
     CAMERA_PERMISSION_ENABLED TRUE
     CAMERA_PERMISSION_TEXT "The camera is used to track your movement. Video never leaves this computer.")
 
+juce_add_binary_data(wpo_app_images NAMESPACE AppImages HEADER_NAME "AppImages.h" SOURCES images/mica-lab.svg)
+
 target_sources(WebcamPoseToOsc PRIVATE
     Main.cpp
     MainComponent.cpp
@@ -16,6 +18,7 @@ target_compile_definitions(WebcamPoseToOsc PRIVATE
     JUCE_APPLICATION_VERSION_STRING="$<TARGET_PROPERTY:WebcamPoseToOsc,JUCE_VERSION>")
 
 target_link_libraries(WebcamPoseToOsc PRIVATE
+    wpo_app_images
     wpo_camera
     wpo_osc
     wpo_models
