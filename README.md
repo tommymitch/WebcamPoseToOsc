@@ -184,6 +184,22 @@ venv/bin/python scripts/convert_models.py build/converted-models
 
 [`scripts/draw_face_landmarks.py`](scripts/draw_face_landmarks.py) draws them from MediaPipe's face mesh. How to run it is at the top of the file.
 
+## Credits
+
+Developed by [Tom Mitchell](https://go.uwe.ac.uk/tom) ([@teamaxe](https://twitter.com/teamaxe)) with support from:
+
+- [Bristol and Bath Creative R+D (AHRC)](https://bristolbathcreative.org/)
+- [University of the West of England](https://uwe.ac.uk)
+- [MiMU Gloves Ltd](https://mimugloves.com/)
+
+<img src="docs/images/logos/bbcrd.png" alt="Bristol and Bath Creative R+D" height="34"/>
+<img src="docs/images/logos/ctl.png" alt="Creative Technologies Lab" height="34"/>
+<img src="docs/images/logos/mimu.png" alt="MiMU Gloves" height="34"/>
+<img src="docs/images/logos/uwe.png" alt="UWE Bristol" height="34"/>
+<img src="docs/images/logos/mediapipe.png" alt="MediaPipe" height="34"/>
+
+It builds on Google's [MediaPipe](https://github.com/google-ai-edge/mediapipe) and on the [Real-Time Neural Inference Workshop](https://github.com/anira-project/realtime-inference-workshop) by the anira project.
+
 ## Licence
 
 [Apache 2.0](LICENSE). The code and models it builds on have their own licences, listed in [THIRD_PARTY.md](THIRD_PARTY.md). JUCE in particular is available under the AGPLv3 or a commercial licence, so a closed-source app needs the latter.
